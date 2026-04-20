@@ -20,7 +20,7 @@ export const summarizeNoteWorkflow = async (
     userDisplayName: profile.displayName
   });
 
-  const summary = await summarizerAgent(prompt);
+  const summary = await summarizerAgent(prompt, context.userId);
 
   await saveAiResultTool({
     userId: context.userId,

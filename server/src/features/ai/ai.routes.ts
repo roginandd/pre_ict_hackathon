@@ -15,5 +15,13 @@ export const createAiRouter = (aiService: AiService) => {
     }
   });
 
+  router.post("/classify", requireAuth, async (req, res, next) => {
+    try {
+      await controller.classify(req, res);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   return router;
 };

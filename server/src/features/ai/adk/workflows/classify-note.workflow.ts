@@ -12,7 +12,7 @@ export const classifyNoteWorkflow = async (
   context: ClassifyWorkflowContext
 ): Promise<ClassifyResult> => {
   const prompt = buildClassifyPrompt(input.text);
-  const result = await classifierAgent(prompt);
+  const result = await classifierAgent(prompt, context.userId);
 
   await saveAiResultTool({
     userId: context.userId,

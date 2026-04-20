@@ -214,6 +214,34 @@ const swaggerOptions: swaggerJsdoc.Options = {
             "401": { description: "Unauthorized" }
           }
         }
+      },
+      "/api/v1/ai/classify": {
+        post: {
+          tags: ["AI"],
+          summary: "Classify note text",
+          security: [{ bearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["text"],
+                  properties: {
+                    text: {
+                      type: "string",
+                      example: "Finish the deck before Friday."
+                    }
+                  }
+                }
+              }
+            }
+          },
+          responses: {
+            "200": { description: "Classification generated" },
+            "401": { description: "Unauthorized" }
+          }
+        }
       }
     }
   },

@@ -1,5 +1,11 @@
 import { z } from "zod";
 
+const noteTextSchema = z.string().trim().min(1).max(8000);
+
 export const summarizeSchema = z.object({
-  text: z.string().trim().min(1).max(8000)
+  text: noteTextSchema
+});
+
+export const classifySchema = z.object({
+  text: noteTextSchema
 });

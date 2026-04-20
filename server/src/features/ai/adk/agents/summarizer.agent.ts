@@ -1,12 +1,25 @@
-export const summarizerAgent = async (prompt: string): Promise<string> => {
-  const note = prompt.split("\n\n").slice(1).join("\n\n").trim();
-  const normalized = note.replace(/\s+/g, " ").trim();
+import { z } from "zod";
+import { adkRuntime } from "../../../../app/config/adk.js";
 
-  if (!normalized) {
-    return "No content to summarize.";
-  }
+const summarizeAgentOutputSchema = z.object({
+  summary: z.string().trim().min(1)
+});
 
-  const sentences = normalized.split(/(?<=[.!?])\s+/);
-  const summary = sentences.slice(0, 2).join(" ").trim();
-  return summary || normalized.slice(0, 180);
+export const summarizerAgent = async (prompt: string, userId: string): Promise<string> => {
+  const result = await adkRuntime.runWithTemporaryAgent<z.infer<typeof summarizeAgentOutputSchema>>({
+    agentName: "summarizer",
+    userId,
+    systemInstruction:
+      "You are a concise note summarization worker. Return valid JSON only. Summaries must be factual, brief, and limited to 2-3 sentences.",
+    prompt,
+    responseSchema: {
+      type: "object",
+      properties: {
+        summary: { type: "string" }
+      },
+      required: ["summary"]
+    }
+  });
+
+  return summarizeAgentOutputSchema.parse(result).summary;
 };

@@ -1,15 +1,33 @@
+import { z } from "zod";
+import { adkRuntime } from "../../../../app/config/adk.js";
 import type { ClassifyResult } from "../../ai.types.js";
 
-export const classifierAgent = async (prompt: string): Promise<ClassifyResult> => {
-  const text = prompt.toLowerCase();
+const classifyAgentOutputSchema = z.object({
+  label: z.enum(["todo", "idea", "note"]),
+  confidence: z.number().min(0).max(1)
+});
 
-  if (text.includes("todo") || text.includes("must") || text.includes("deadline")) {
-    return { label: "todo", confidence: 0.85 };
-  }
+export const classifierAgent = async (prompt: string, userId: string): Promise<ClassifyResult> => {
+  const result = await adkRuntime.runWithTemporaryAgent<z.infer<typeof classifyAgentOutputSchema>>({
+    agentName: "classifier",
+    userId,
+    systemInstruction:
+      "You are a note classification worker. Classify the note into exactly one label: todo, idea, or note. Return valid JSON only.",
+    prompt,
+    responseSchema: {
+      type: "object",
+      properties: {
+        label: {
+          type: "string",
+          enum: ["todo", "idea", "note"]
+        },
+        confidence: {
+          type: "number"
+        }
+      },
+      required: ["label", "confidence"]
+    }
+  });
 
-  if (text.includes("idea") || text.includes("maybe") || text.includes("could")) {
-    return { label: "idea", confidence: 0.8 };
-  }
-
-  return { label: "note", confidence: 0.72 };
+  return classifyAgentOutputSchema.parse(result);
 };

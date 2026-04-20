@@ -92,3 +92,4 @@ npm run dev
 
 - Session-based auth is used for hackathon speed (`express-session`).
 - Firebase Admin uses a service-account JSON file path via `FIREBASE_SERVICE_ACCOUNT_PATH`.
+- Gemini-backed AI orchestration uses `GEMINI_API_KEY`.
