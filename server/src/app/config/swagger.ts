@@ -15,7 +15,7 @@ const swaggerOptions: swaggerJsdoc.Options = {
         bearerAuth: {
           type: "http",
           scheme: "bearer",
-          bearerFormat: "Token"
+          bearerFormat: "JWT"
         }
       }
     },
@@ -58,7 +58,7 @@ const swaggerOptions: swaggerJsdoc.Options = {
           tags: ["Auth"],
           summary: "Google OAuth callback",
           responses: {
-            "200": { description: "Authenticated user payload" }
+            "200": { description: "Authenticated user payload with JWT bearer token" }
           }
         }
       },
@@ -96,6 +96,93 @@ const swaggerOptions: swaggerJsdoc.Options = {
           security: [{ bearerAuth: [] }],
           responses: {
             "200": { description: "Updated profile" },
+            "401": { description: "Unauthorized" }
+          }
+        }
+      },
+      "/api/v1/users/me/avatar-upload": {
+        post: {
+          tags: ["Users"],
+          summary: "Create a presigned avatar upload URL",
+          security: [{ bearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["contentType"],
+                  properties: {
+                    contentType: {
+                      type: "string",
+                      enum: ["image/jpeg", "image/png", "image/webp", "image/gif"],
+                      example: "image/png"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          responses: {
+            "200": { description: "Presigned upload URL and CloudFront asset URL" },
+            "401": { description: "Unauthorized" }
+          }
+        }
+      },
+      "/api/v1/users/image-upload": {
+        post: {
+          tags: ["Users"],
+          summary: "Upload an image file and persist its metadata",
+          security: [{ bearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              "multipart/form-data": {
+                schema: {
+                  type: "object",
+                  required: ["file"],
+                  properties: {
+                    file: {
+                      type: "string",
+                      format: "binary"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          responses: {
+            "200": { description: "Persisted uploaded image record" },
+            "400": { description: "Invalid upload payload" },
+            "401": { description: "Unauthorized" }
+          }
+        }
+      },
+      "/api/v1/users/pdf-upload": {
+        post: {
+          tags: ["Users"],
+          summary: "Upload a PDF or document file and persist its metadata",
+          security: [{ bearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              "multipart/form-data": {
+                schema: {
+                  type: "object",
+                  required: ["file"],
+                  properties: {
+                    file: {
+                      type: "string",
+                      format: "binary"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          responses: {
+            "200": { description: "Persisted uploaded document record" },
+            "400": { description: "Invalid upload payload" },
             "401": { description: "Unauthorized" }
           }
         }

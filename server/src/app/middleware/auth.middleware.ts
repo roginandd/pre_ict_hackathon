@@ -1,6 +1,10 @@
 import { NextFunction, Request, Response } from "express";
 import { UnauthorizedError } from "../../shared/errors/unauthorized.error.js";
 import { env } from "../config/env.js";
+import { AuthService } from "../../features/auth/auth.service.js";
+import { UsersRepository } from "../../features/users/users.repository.js";
+
+const authService = new AuthService(new UsersRepository());
 
 export const requireAuth = (
   req: Request,
@@ -18,6 +22,12 @@ export const requireAuth = (
 
   if (env.SWAGGER_BEARER_TOKEN && bearerToken === env.SWAGGER_BEARER_TOKEN) {
     req.user = { id: env.SWAGGER_BEARER_USER_ID ?? "swagger-dev-user" };
+    return next();
+  }
+
+  if (bearerToken) {
+    const identity = authService.verifyAccessToken(bearerToken);
+    req.user = { id: identity.id };
     return next();
   }
 

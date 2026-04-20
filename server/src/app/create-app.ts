@@ -12,12 +12,16 @@ import { UsersService } from "../features/users/users.service.js";
 import { UsersRepository } from "../features/users/users.repository.js";
 import { AiService } from "../features/ai/ai.service.js";
 import { setupSwagger } from "./config/swagger.js";
+import { StorageService } from "../features/storage/storage.service.js";
+import { UploadsRepository } from "../features/uploads/uploads.repository.js";
 
 export const createApp = () => {
   const app = express();
 
   const usersRepository = new UsersRepository();
-  const usersService = new UsersService(usersRepository);
+  const uploadsRepository = new UploadsRepository();
+  const storageService = new StorageService();
+  const usersService = new UsersService(usersRepository, storageService, uploadsRepository);
   const authService = new AuthService(usersRepository);
   const aiService = new AiService(usersService);
 

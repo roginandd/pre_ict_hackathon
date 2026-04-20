@@ -8,3 +8,7 @@ export type OAuthProfile = {
 export type SessionIdentity = {
   id: string;
 };
+
+export type AuthTokenPayload = SessionIdentity & {
+  type: "access";
+};

@@ -1,4 +1,5 @@
 import { NextFunction, Request, Response } from "express";
+import { MulterError } from "multer";
 import { ZodError } from "zod";
 import { AppError } from "../../shared/errors/app.error.js";
 import { logger } from "../../shared/utils/logger.js";
@@ -15,6 +16,15 @@ export const errorMiddleware = (
         code: "validation_error",
         message: "Request validation failed",
         details: err.issues
+      }
+    });
+  }
+
+  if (err instanceof MulterError) {
+    return res.status(400).json({
+      error: {
+        code: "upload_error",
+        message: err.message
       }
     });
   }

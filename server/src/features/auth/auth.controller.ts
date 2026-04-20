@@ -9,8 +9,17 @@ export class AuthController {
   async googleCallback(req: Request, res: Response) {
     const identity = req.user as SessionIdentity | undefined;
     const user = await this.authService.getCurrentUser(identity);
+    const accessToken = identity ? this.authService.createAccessToken(identity) : null;
 
-    res.status(200).json({ data: user });
+    res.status(200).json({
+      data: user,
+      auth: accessToken
+        ? {
+            accessToken,
+            tokenType: "Bearer"
+          }
+        : null
+    });
   }
 
   async me(req: Request, res: Response) {
