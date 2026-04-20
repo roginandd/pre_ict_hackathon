@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
+  <title id="title">Pre-ICT Hackathon maskable app icon</title>
+  <desc id="desc">Full-bleed maskable icon with a dark teal background and the letters PI centered.</desc>
+  <defs>
+    <radialGradient id="field" cx="50%" cy="28%" r="80%">
+      <stop offset="0" stop-color="#23ab9c"/>
+      <stop offset="1" stop-color="#083a35"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#field)"/>
+  <path fill="#ecfffb" d="M132 126h124c79 0 128 45 128 113s-49 114-128 114h-51v79h-73zm73 62v103h45c38 0 61-18 61-52 0-33-23-51-61-51zm174-62h73v260h-73z"/>
+</svg>
