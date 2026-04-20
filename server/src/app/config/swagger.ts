@@ -10,6 +10,15 @@ const swaggerOptions: swaggerJsdoc.Options = {
       version: "1.0.0",
       description: "Express + TypeScript starter API documentation"
     },
+    components: {
+      securitySchemes: {
+        bearerAuth: {
+          type: "http",
+          scheme: "bearer",
+          bearerFormat: "Token"
+        }
+      }
+    },
     tags: [
       { name: "Health" },
       { name: "Auth" },
@@ -75,6 +84,7 @@ const swaggerOptions: swaggerJsdoc.Options = {
         get: {
           tags: ["Users"],
           summary: "Get current user profile",
+          security: [{ bearerAuth: [] }],
           responses: {
             "200": { description: "User profile" },
             "401": { description: "Unauthorized" }
@@ -83,6 +93,7 @@ const swaggerOptions: swaggerJsdoc.Options = {
         patch: {
           tags: ["Users"],
           summary: "Update current user profile",
+          security: [{ bearerAuth: [] }],
           responses: {
             "200": { description: "Updated profile" },
             "401": { description: "Unauthorized" }
@@ -93,6 +104,7 @@ const swaggerOptions: swaggerJsdoc.Options = {
         post: {
           tags: ["AI"],
           summary: "Summarize note text",
+          security: [{ bearerAuth: [] }],
           requestBody: {
             required: true,
             content: {

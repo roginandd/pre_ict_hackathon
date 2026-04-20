@@ -81,6 +81,13 @@ npm run dev
 - Swagger UI: `GET /api-docs`
 - OpenAPI JSON: `GET /api-docs.json`
 
+### Swagger Bearer Token (dev)
+
+- Set `SWAGGER_BEARER_TOKEN` in `.env`
+- Optional: set `SWAGGER_BEARER_USER_ID` (defaults to `swagger-dev-user`)
+- In Swagger UI, click `Authorize` and paste the token value only
+- Protected routes (`/api/v1/users/me`, `/api/v1/ai/summarize`) accept this bearer token in dev
+
 ## Notes
 
 - Session-based auth is used for hackathon speed (`express-session`).

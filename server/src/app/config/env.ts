@@ -8,7 +8,9 @@ const envSchema = z.object({
   GOOGLE_CLIENT_SECRET: z.string().min(1),
   GOOGLE_CALLBACK_URL: z.string().url(),
   SESSION_SECRET: z.string().min(16),
-  FIREBASE_SERVICE_ACCOUNT_PATH: z.string().min(1)
+  FIREBASE_SERVICE_ACCOUNT_PATH: z.string().min(1),
+  SWAGGER_BEARER_TOKEN: z.string().min(16).optional(),
+  SWAGGER_BEARER_USER_ID: z.string().min(1).optional()
 });
 
 const parsedEnv = envSchema.parse(process.env);

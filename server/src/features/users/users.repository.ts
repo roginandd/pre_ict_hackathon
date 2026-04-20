@@ -27,10 +27,13 @@ export class UsersRepository {
       googleId: input.googleId,
       email: input.email,
       displayName: input.displayName,
-      avatarUrl: input.avatarUrl,
       createdAt: now,
       updatedAt: now
     };
+
+    if (input.avatarUrl !== undefined) {
+      data.avatarUrl = input.avatarUrl;
+    }
 
     await docRef.set(data);
     return {
@@ -48,9 +51,13 @@ export class UsersRepository {
     const updated: Omit<User, "id"> = {
       ...existing,
       displayName: input.displayName ?? existing.displayName,
-      avatarUrl: input.avatarUrl ?? existing.avatarUrl,
       updatedAt: new Date().toISOString()
     };
+
+    const nextAvatarUrl = input.avatarUrl ?? existing.avatarUrl;
+    if (nextAvatarUrl !== undefined) {
+      updated.avatarUrl = nextAvatarUrl;
+    }
 
     await this.collection.doc(id).set(updated, { merge: true });
 
@@ -76,9 +83,12 @@ export class UsersRepository {
       ...existing,
       email: profile.email,
       displayName: profile.displayName,
-      avatarUrl: profile.avatarUrl,
       updatedAt: new Date().toISOString()
     };
+
+    if (profile.avatarUrl !== undefined) {
+      updated.avatarUrl = profile.avatarUrl;
+    }
 
     await this.collection.doc(existing.id).set(updated, { merge: true });
 
