@@ -3,6 +3,7 @@ import { env } from '@/lib/env'
 
 export const apiClient = axios.create({
   baseURL: env.apiBaseUrl || undefined,
+  withCredentials: true,
   headers: {
     'Content-Type': 'application/json',
   },

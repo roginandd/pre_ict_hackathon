@@ -5,7 +5,7 @@ export function LoginPage() {
   return (
     <section className="page">
       <PageHeader
-        description="Feature folders, app shell, shared utilities, and route wiring are already in place so you can keep building by domain."
+        description="Client-side Firebase is initialized from Vite env variables, and the login action now hands off to the backend Google OAuth route."
         eyebrow="Auth Feature"
         title="Welcome back"
       />
@@ -13,17 +13,17 @@ export function LoginPage() {
       <div className="login-grid">
         <div className="panel panel--muted panel--padded stack-md">
           <div className="panel__header">
-            <h2 className="panel__title">Why this scaffold works</h2>
+            <h2 className="panel__title">OAuth flow</h2>
             <p className="panel__description">
-              Domain code stays inside <code>features/</code>, app concerns stay inside{' '}
-              <code>app/</code>, and reusable pieces live under <code>components/</code> and{' '}
-              <code>lib/</code>.
+              The frontend starts authentication by navigating to the backend login endpoint. The
+              backend then redirects the user to Google using Passport Google OAuth.
             </p>
           </div>
 
           <p className="helper-text">
-            Use this page as the starting point for authentication, validation, and API
-            integration.
+            Current backend route: <code>GET /api/v1/auth/login</code>. The backend callback
+            currently responds with JSON, so any post-login frontend redirect should be added on
+            the server if you want the browser to land back in the SPA automatically.
           </p>
         </div>
 
