@@ -25,7 +25,7 @@ export function LoginForm() {
 
   const handleLoginClick = () => {
     setFormMessage(null)
-    navigate(APP_ROUTES.dashboard)
+    navigate(APP_ROUTES.onboard)
   }
 
   const handleGoogleLogin = () => {
