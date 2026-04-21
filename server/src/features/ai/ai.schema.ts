@@ -9,3 +9,7 @@ export const summarizeSchema = z.object({
 export const classifySchema = z.object({
   text: noteTextSchema
 });
+
+export const aiRoleParamsSchema = z.object({
+  jobPostingId: z.string().trim().min(1)
+});

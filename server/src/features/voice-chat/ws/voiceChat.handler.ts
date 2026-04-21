@@ -20,6 +20,34 @@ function send(ws: WebSocket, message: ServerMessage): void {
   }
 }
 
+function appendConversationTurn(
+  state:
+    | {
+        conversationHistory: Array<{
+          role: "system" | "assistant" | "user";
+          content: string;
+          createdAt: Date;
+          metadata?: Record<string, unknown>;
+        }>;
+      }
+    | undefined,
+  role: "system" | "assistant" | "user",
+  content: string,
+  metadata?: Record<string, unknown>
+): void {
+  const trimmed = content.trim();
+  if (!state || !trimmed) {
+    return;
+  }
+
+  state.conversationHistory.push({
+    role,
+    content: trimmed,
+    createdAt: new Date(),
+    metadata,
+  });
+}
+
 /**
  * Handle an individual WebSocket connection for voice chat.
  */
@@ -52,6 +80,10 @@ function handleConnection(ws: WebSocket): void {
 
             const interviewState = interviewService.createInterviewState(job);
             const systemInstruction = interviewService.getSystemInstruction(job);
+            interviewState.systemInstruction = systemInstruction;
+            appendConversationTurn(interviewState, "system", systemInstruction, {
+              source: "interview_system_instruction",
+            });
 
             const meta = sessionService.createSession({
               systemInstruction,
@@ -89,6 +121,10 @@ function handleConnection(ws: WebSocket): void {
               interviewState.pendingQuestion = parsed.extractedQuestion;
 
               send(ws, { type: "response_text", text: parsed.cleanedText });
+              appendConversationTurn(interviewState, "assistant", parsed.cleanedText, {
+                phase: interviewState.currentPhase,
+                kind: "opening_question",
+              });
               send(ws, {
                 type: "interview_progress",
                 currentQuestion: 1,
@@ -170,6 +206,11 @@ function handleConnection(ws: WebSocket): void {
               transcript = responseText;
             }
             send(ws, { type: "user_transcript", transcript });
+            appendConversationTurn(technicalState, "user", transcript, {
+              phase: technicalState.currentPhase,
+              currentProblemIndex: technicalState.currentProblemIndex,
+              awaitingExplanation: technicalState.awaitingExplanation,
+            });
 
             if (technicalState.awaitingExplanation) {
               // The candidate is explaining their code submission
@@ -181,6 +222,10 @@ function handleConnection(ws: WebSocket): void {
               // Parse the AI's response
               const parsed = technicalInterviewService.parseResponse(responseText);
               send(ws, { type: "response_text", text: parsed.cleanedText });
+              appendConversationTurn(technicalState, "assistant", parsed.cleanedText, {
+                phase: technicalState.currentPhase,
+                kind: "post_explanation_response",
+              });
 
               // Wait for evaluation and send feedback
               evaluationPromise
@@ -230,6 +275,15 @@ function handleConnection(ws: WebSocket): void {
                             type: "response_text",
                             text: verbalParsed.cleanedText,
                           });
+                          appendConversationTurn(
+                            technicalState,
+                            "assistant",
+                            verbalParsed.cleanedText,
+                            {
+                              phase: "verbal_questions",
+                              questionIndex: technicalState.currentVerbalIndex,
+                            }
+                          );
                           return geminiService.textToSpeech(verbalParsed.cleanedText);
                         })
                         .then((ttsResult) => {
@@ -293,6 +347,10 @@ function handleConnection(ws: WebSocket): void {
                             type: "response_text",
                             text: nextParsed.cleanedText,
                           });
+                          appendConversationTurn(technicalState, "assistant", nextParsed.cleanedText, {
+                            phase: "problem_presentation",
+                            problemIndex: technicalState.currentProblemIndex,
+                          });
                           return geminiService.textToSpeech(nextParsed.cleanedText);
                         })
                         .then((ttsResult) => {
@@ -338,6 +396,10 @@ function handleConnection(ws: WebSocket): void {
               // The AI responds naturally (acknowledges answer, transitions)
               const parsed = technicalInterviewService.parseResponse(responseText);
               send(ws, { type: "response_text", text: parsed.cleanedText });
+              appendConversationTurn(technicalState, "assistant", parsed.cleanedText, {
+                phase: technicalState.currentPhase,
+                kind: "verbal_answer_response",
+              });
 
               // Wait for verbal evaluation
               verbalEvalPromise
@@ -407,6 +469,15 @@ function handleConnection(ws: WebSocket): void {
                             type: "response_text",
                             text: nextParsed.cleanedText,
                           });
+                          appendConversationTurn(
+                            technicalState,
+                            "assistant",
+                            nextParsed.cleanedText,
+                            {
+                              phase: "verbal_questions",
+                              questionIndex: technicalState.currentVerbalIndex,
+                            }
+                          );
                           return geminiService.textToSpeech(nextParsed.cleanedText);
                         })
                         .then((ttsResult) => {
@@ -442,6 +513,10 @@ function handleConnection(ws: WebSocket): void {
             } else {
               // Normal conversation during technical interview (clarifying questions, etc.)
               send(ws, { type: "response_text", text: responseText });
+              appendConversationTurn(technicalState, "assistant", responseText, {
+                phase: technicalState.currentPhase,
+                kind: "clarification_response",
+              });
 
               geminiService
                 .textToSpeech(responseText)
@@ -485,6 +560,10 @@ function handleConnection(ws: WebSocket): void {
               answerTranscript = userTranscript; // fallback
             }
             send(ws, { type: "user_transcript", transcript: answerTranscript });
+            appendConversationTurn(interviewState, "user", answerTranscript, {
+              phase: interviewState.currentPhase,
+              questionNumber: interviewState.questionNumber + 1,
+            });
 
             // Evaluate the answer in the background
             const evaluationPromise = interviewService.processAnswer(
@@ -498,6 +577,10 @@ function handleConnection(ws: WebSocket): void {
 
             // Send the AI's verbal response (next question or closing)
             send(ws, { type: "response_text", text: parsed.cleanedText });
+            appendConversationTurn(interviewState, "assistant", parsed.cleanedText, {
+              phase: interviewState.currentPhase,
+              isComplete: interviewState.isComplete,
+            });
 
             // Send progress update
             if (!interviewState.isComplete) {
@@ -576,6 +659,10 @@ function handleConnection(ws: WebSocket): void {
               answerTranscript = responseText;
             }
             send(ws, { type: "user_transcript", transcript: answerTranscript });
+            appendConversationTurn(jobFitState, "user", answerTranscript, {
+              questionIndex: jobFitState.qaPairs.length,
+              category: jobFitState.questions[jobFitState.qaPairs.length]?.category,
+            });
 
             // Evaluate the answer in the background
             const evaluationPromise = jobFitInterviewService.processAnswer(
@@ -596,6 +683,10 @@ function handleConnection(ws: WebSocket): void {
 
             // Send the AI's verbal response
             send(ws, { type: "response_text", text: parsed.cleanedText });
+            appendConversationTurn(jobFitState, "assistant", parsed.cleanedText, {
+              questionIndex: jobFitState.qaPairs.length + 1,
+              isComplete: jobFitState.isComplete,
+            });
 
             // Send progress update
             if (!jobFitState.isComplete) {
@@ -729,6 +820,10 @@ function handleConnection(ws: WebSocket): void {
             problems,
             verbalQuestions
           );
+          techState.systemInstruction = techSystemInstruction;
+          appendConversationTurn(techState, "system", techSystemInstruction, {
+            source: "technical_interview_system_instruction",
+          });
 
           const techMeta = sessionService.createSession({
             systemInstruction: techSystemInstruction,
@@ -777,6 +872,10 @@ function handleConnection(ws: WebSocket): void {
 
             const parsed = technicalInterviewService.parseResponse(greeting);
             send(ws, { type: "response_text", text: parsed.cleanedText });
+            appendConversationTurn(techState, "assistant", parsed.cleanedText, {
+              phase: "problem_presentation",
+              problemIndex: 0,
+            });
 
             geminiService
               .textToSpeech(parsed.cleanedText)
@@ -818,6 +917,10 @@ function handleConnection(ws: WebSocket): void {
             jfJob,
             jfQuestions
           );
+          jfState.systemInstruction = jfSystemInstruction;
+          appendConversationTurn(jfState, "system", jfSystemInstruction, {
+            source: "job_fit_system_instruction",
+          });
 
           const jfMeta = sessionService.createSession({
             systemInstruction: jfSystemInstruction,
@@ -860,6 +963,10 @@ function handleConnection(ws: WebSocket): void {
             jfState.pendingQuestion = parsed.extractedQuestion || jfQuestions[0]!.question;
 
             send(ws, { type: "response_text", text: parsed.cleanedText });
+            appendConversationTurn(jfState, "assistant", parsed.cleanedText, {
+              category: jfQuestions[0]!.category,
+              kind: "opening_question",
+            });
 
             geminiService
               .textToSpeech(parsed.cleanedText)
@@ -912,6 +1019,11 @@ function handleConnection(ws: WebSocket): void {
             );
             const parsed = technicalInterviewService.parseResponse(response);
             send(ws, { type: "response_text", text: parsed.cleanedText });
+            appendConversationTurn(techState2, "assistant", parsed.cleanedText, {
+              phase: techState2.currentPhase,
+              problemIndex: techState2.currentProblemIndex,
+              kind: "request_explanation",
+            });
 
             geminiService
               .textToSpeech(parsed.cleanedText)

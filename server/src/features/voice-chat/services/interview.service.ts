@@ -9,6 +9,7 @@ import type {
   FinalEvaluation,
   InterviewQAPair,
   InterviewRecord,
+  InterviewScoringCriteria,
 } from "../types/index.js";
 
 const INTERVIEW_COLLECTION = "interviewSessions";
@@ -29,6 +30,27 @@ function getQuestionCounts(roleLevel: string): InterviewQuestionCounts {
 function getTotalQuestions(roleLevel: string): number {
   const counts = getQuestionCounts(roleLevel);
   return counts.background + counts.motivation + counts.behavioral;
+}
+
+function buildScoringCriteria(job: JobPosting): InterviewScoringCriteria {
+  return {
+    title: job.title,
+    roleLevel: job.roleLevel,
+    industry: job.industry,
+    requiredSkills: job.requiredSkills,
+    responsibilities: job.responsibilities ?? [],
+    requirements: job.requirements ?? [],
+  };
+}
+
+function formatScoringCriteria(criteria: InterviewScoringCriteria): string {
+  return [
+    `Role level: ${criteria.roleLevel}`,
+    `Industry: ${criteria.industry}`,
+    `Required skills: ${criteria.requiredSkills.join(", ") || "N/A"}`,
+    `Responsibilities: ${criteria.responsibilities.join(" | ") || "N/A"}`,
+    `Requirements: ${criteria.requirements.join(" | ") || "N/A"}`,
+  ].join("\n");
 }
 
 // ── System Instruction Builder ──
@@ -85,6 +107,10 @@ Job Context:
 - Position: {title} at {companyName}
 - Level: {roleLevel}
 - Industry: {industry}
+- Responsibilities: {responsibilities}
+- Requirements: {requirements}
+- Job-specific scoring criteria:
+{scoringCriteria}
 
 Question (Phase: {phase}, #{questionNumber}):
 {question}
@@ -121,6 +147,9 @@ async function evaluateAnswer(
     .replace("{companyName}", job.companyName)
     .replace("{roleLevel}", job.roleLevel)
     .replace("{industry}", job.industry)
+    .replace("{responsibilities}", job.responsibilities?.join(", ") || "N/A")
+    .replace("{requirements}", job.requirements?.join(", ") || "N/A")
+    .replace("{scoringCriteria}", formatScoringCriteria(buildScoringCriteria(job)))
     .replace("{phase}", phase)
     .replace("{questionNumber}", String(questionNumber))
     .replace("{question}", question)
@@ -155,6 +184,10 @@ Job Context:
 - Level: {roleLevel}
 - Industry: {industry}
 - Required Skills: {requiredSkills}
+- Responsibilities: {responsibilities}
+- Requirements: {requirements}
+- Job-specific scoring criteria:
+{scoringCriteria}
 
 ## Interview Transcript:
 {transcript}
@@ -210,6 +243,9 @@ async function generateFinalEvaluation(
     .replace("{roleLevel}", job.roleLevel)
     .replace("{industry}", job.industry)
     .replace("{requiredSkills}", job.requiredSkills.join(", "))
+    .replace("{responsibilities}", job.responsibilities?.join(", ") || "N/A")
+    .replace("{requirements}", job.requirements?.join(", ") || "N/A")
+    .replace("{scoringCriteria}", formatScoringCriteria(buildScoringCriteria(job)))
     .replace("{transcript}", transcript)
     .replace("{questionScores}", questionScores);
 
@@ -266,7 +302,11 @@ class InterviewService {
    */
   createInterviewState(job: JobPosting): InterviewState {
     return {
+      startedAt: new Date(),
       jobPosting: job,
+      systemInstruction: "",
+      scoringCriteria: buildScoringCriteria(job),
+      conversationHistory: [],
       currentPhase: "introduction",
       questionNumber: 0,
       totalQuestions: getTotalQuestions(job.roleLevel),
@@ -393,8 +433,11 @@ class InterviewService {
     const record: InterviewRecord = {
       sessionId,
       jobPostingId: state.jobPosting.id,
-      startedAt: new Date(),
+      startedAt: state.startedAt,
       completedAt: evaluation ? new Date() : undefined,
+      systemInstruction: state.systemInstruction,
+      scoringCriteria: state.scoringCriteria,
+      conversationHistory: state.conversationHistory,
       qaPairs: state.qaPairs,
       evaluation,
       status: evaluation ? "completed" : "in_progress",

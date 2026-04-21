@@ -10,9 +10,31 @@ import type {
   JobFitFinalEvaluation,
   JobFitInterviewState,
   JobFitInterviewRecord,
+  InterviewScoringCriteria,
 } from "../types/index.js";
 
 const JOB_FIT_COLLECTION = "jobFitInterviewSessions";
+
+function buildScoringCriteria(job: JobPosting): InterviewScoringCriteria {
+  return {
+    title: job.title,
+    roleLevel: job.roleLevel,
+    industry: job.industry,
+    requiredSkills: job.requiredSkills,
+    responsibilities: job.responsibilities ?? [],
+    requirements: job.requirements ?? [],
+  };
+}
+
+function formatScoringCriteria(criteria: InterviewScoringCriteria): string {
+  return [
+    `Role level: ${criteria.roleLevel}`,
+    `Industry: ${criteria.industry}`,
+    `Required skills: ${criteria.requiredSkills.join(", ") || "N/A"}`,
+    `Responsibilities: ${criteria.responsibilities.join(" | ") || "N/A"}`,
+    `Requirements: ${criteria.requirements.join(" | ") || "N/A"}`,
+  ].join("\n");
+}
 
 // ── Category display names ──
 const CATEGORY_LABELS: Record<JobFitQuestionCategory, string> = {
@@ -143,6 +165,10 @@ Job Context:
 - Level: {roleLevel}
 - Industry: {industry}
 - Description: {description}
+- Responsibilities: {responsibilities}
+- Requirements: {requirements}
+- Job-specific scoring criteria:
+{scoringCriteria}
 
 Question Category: {category}
 Question #{questionNumber}:
@@ -187,6 +213,9 @@ async function evaluateAnswer(
     .replace("{roleLevel}", job.roleLevel)
     .replace("{industry}", job.industry)
     .replace("{description}", job.description)
+    .replace("{responsibilities}", job.responsibilities?.join(", ") || "N/A")
+    .replace("{requirements}", job.requirements?.join(", ") || "N/A")
+    .replace("{scoringCriteria}", formatScoringCriteria(buildScoringCriteria(job)))
     .replace("{category}", CATEGORY_LABELS[category])
     .replace("{questionNumber}", String(questionNumber))
     .replace("{question}", question)
@@ -219,6 +248,10 @@ Job Context:
 - Industry: {industry}
 - Description: {description}
 - Required Skills: {requiredSkills}
+- Responsibilities: {responsibilities}
+- Requirements: {requirements}
+- Job-specific scoring criteria:
+{scoringCriteria}
 
 ## Interview Transcript:
 {transcript}
@@ -279,6 +312,9 @@ async function generateFinalEvaluation(
     .replace("{industry}", job.industry)
     .replace("{description}", job.description)
     .replace("{requiredSkills}", job.requiredSkills.join(", "))
+    .replace("{responsibilities}", job.responsibilities?.join(", ") || "N/A")
+    .replace("{requirements}", job.requirements?.join(", ") || "N/A")
+    .replace("{scoringCriteria}", formatScoringCriteria(buildScoringCriteria(job)))
     .replace("{transcript}", transcript)
     .replace("{questionScores}", questionScores);
 
@@ -389,7 +425,11 @@ class JobFitInterviewService {
    */
   createState(job: JobPosting, questions: JobFitQuestion[]): JobFitInterviewState {
     return {
+      startedAt: new Date(),
       jobPosting: job,
+      systemInstruction: "",
+      scoringCriteria: buildScoringCriteria(job),
+      conversationHistory: [],
       questions,
       currentQuestionIndex: 0,
       totalQuestions: questions.length,
@@ -505,8 +545,11 @@ class JobFitInterviewService {
     const record: JobFitInterviewRecord = {
       sessionId,
       jobPostingId: state.jobPosting.id,
-      startedAt: new Date(),
+      startedAt: state.startedAt,
       completedAt: evaluation ? new Date() : undefined,
+      systemInstruction: state.systemInstruction,
+      scoringCriteria: state.scoringCriteria,
+      conversationHistory: state.conversationHistory,
       qaPairs: state.qaPairs,
       evaluation,
       status: evaluation ? "completed" : "in_progress",

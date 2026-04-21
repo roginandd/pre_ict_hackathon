@@ -23,5 +23,13 @@ export const createAiRouter = (aiService: AiService) => {
     }
   });
 
+  router.get("/role/:jobPostingId", requireAuth, async (req, res, next) => {
+    try {
+      await controller.getRole(req, res);
+    } catch (error) {
+      next(error);
+    }
+  });
+
   return router;
 };

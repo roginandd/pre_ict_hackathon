@@ -12,9 +12,31 @@ import type {
   VerbalTechnicalQuestion,
   VerbalQuestionFeedback,
   VerbalTechnicalQAPair,
+  InterviewScoringCriteria,
 } from "../types/index.js";
 
 const TECHNICAL_INTERVIEW_COLLECTION = "technicalInterviewSessions";
+
+function buildScoringCriteria(job: JobPosting): InterviewScoringCriteria {
+  return {
+    title: job.title,
+    roleLevel: job.roleLevel,
+    industry: job.industry,
+    requiredSkills: job.requiredSkills,
+    responsibilities: job.responsibilities ?? [],
+    requirements: job.requirements ?? [],
+  };
+}
+
+function formatScoringCriteria(criteria: InterviewScoringCriteria): string {
+  return [
+    `Role level: ${criteria.roleLevel}`,
+    `Industry: ${criteria.industry}`,
+    `Required skills: ${criteria.requiredSkills.join(", ") || "N/A"}`,
+    `Responsibilities: ${criteria.responsibilities.join(" | ") || "N/A"}`,
+    `Requirements: ${criteria.requirements.join(" | ") || "N/A"}`,
+  ].join("\n");
+}
 
 // ── Random Question Distribution ──
 // Max 3 total questions. Coding count is random (1-3).
@@ -183,6 +205,10 @@ const CODE_FEEDBACK_PROMPT = `You are an expert code reviewer evaluating a candi
 Job Context:
 - Position: {title} at {companyName}
 - Level: {roleLevel}
+- Responsibilities: {responsibilities}
+- Requirements: {requirements}
+- Job-specific scoring criteria:
+{scoringCriteria}
 
 ## Problem:
 Title: {problemTitle}
@@ -257,6 +283,10 @@ const VERBAL_FEEDBACK_PROMPT = `You are an expert technical interview evaluator 
 Job Context:
 - Position: {title} at {companyName}
 - Level: {roleLevel}
+- Responsibilities: {responsibilities}
+- Requirements: {requirements}
+- Job-specific scoring criteria:
+{scoringCriteria}
 
 ## Question:
 {question}
@@ -292,6 +322,10 @@ Job Context:
 - Level: {roleLevel}
 - Industry: {industry}
 - Required Skills: {requiredSkills}
+- Responsibilities: {responsibilities}
+- Requirements: {requirements}
+- Job-specific scoring criteria:
+{scoringCriteria}
 
 ## Coding Problems and Solutions:
 {problemSummaries}
@@ -416,7 +450,11 @@ class TechnicalInterviewService {
     verbalQuestions: VerbalTechnicalQuestion[] = []
   ): TechnicalInterviewState {
     return {
+      startedAt: new Date(),
       jobPosting: job,
+      systemInstruction: "",
+      scoringCriteria: buildScoringCriteria(job),
+      conversationHistory: [],
       currentPhase: "problem_presentation",
       currentProblemIndex: 0,
       totalProblems: problems.length,
@@ -456,6 +494,9 @@ class TechnicalInterviewService {
     const prompt = CODE_FEEDBACK_PROMPT.replace("{title}", job.title)
       .replace("{companyName}", job.companyName)
       .replace("{roleLevel}", job.roleLevel)
+      .replace("{responsibilities}", job.responsibilities?.join(", ") || "N/A")
+      .replace("{requirements}", job.requirements?.join(", ") || "N/A")
+      .replace("{scoringCriteria}", formatScoringCriteria(buildScoringCriteria(job)))
       .replace("{problemTitle}", problem.title)
       .replace("{problemDescription}", problem.description)
       .replace("{problemType}", problem.type)
@@ -561,6 +602,9 @@ class TechnicalInterviewService {
     const prompt = VERBAL_FEEDBACK_PROMPT.replace("{title}", job.title)
       .replace("{companyName}", job.companyName)
       .replace("{roleLevel}", job.roleLevel)
+      .replace("{responsibilities}", job.responsibilities?.join(", ") || "N/A")
+      .replace("{requirements}", job.requirements?.join(", ") || "N/A")
+      .replace("{scoringCriteria}", formatScoringCriteria(buildScoringCriteria(job)))
       .replace("{question}", question.question)
       .replace("{topic}", question.topic)
       .replace("{expectedKnowledge}", question.expectedKnowledge.join(", "))
@@ -707,6 +751,9 @@ ${verbalScores}`;
       .replace("{roleLevel}", state.jobPosting.roleLevel)
       .replace("{industry}", state.jobPosting.industry)
       .replace("{requiredSkills}", state.jobPosting.requiredSkills.join(", "))
+      .replace("{responsibilities}", state.jobPosting.responsibilities?.join(", ") || "N/A")
+      .replace("{requirements}", state.jobPosting.requirements?.join(", ") || "N/A")
+      .replace("{scoringCriteria}", formatScoringCriteria(state.scoringCriteria))
       .replace("{problemSummaries}", problemSummaries)
       .replace("{problemScores}", problemScores)
       .replace("{verbalSection}", verbalSection)
@@ -762,8 +809,11 @@ ${verbalScores}`;
     const record: TechnicalInterviewRecord = {
       sessionId,
       jobPostingId: state.jobPosting.id,
-      startedAt: new Date(),
+      startedAt: state.startedAt,
       completedAt: evaluation ? new Date() : undefined,
+      systemInstruction: state.systemInstruction,
+      scoringCriteria: state.scoringCriteria,
+      conversationHistory: state.conversationHistory,
       qaPairs: state.qaPairs,
       verbalQaPairs: state.verbalQaPairs,
       evaluation,

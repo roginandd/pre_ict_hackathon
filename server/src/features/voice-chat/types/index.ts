@@ -207,6 +207,7 @@ export type ServerMessage =
   | ResponseAudioMessage
   | ErrorMessage
   | SessionEndedMessage
+  | UserTranscriptMessage
   | InterviewStartedMessage
   | QuestionFeedbackMessage
   | InterviewCompleteMessage
@@ -234,6 +235,22 @@ export interface VoiceChatSessionMeta {
   jobPostingId?: string;
 }
 
+export interface InterviewScoringCriteria {
+  title: string;
+  roleLevel: string;
+  industry: string;
+  requiredSkills: string[];
+  responsibilities: string[];
+  requirements: string[];
+}
+
+export interface ConversationTurn {
+  role: "system" | "assistant" | "user";
+  content: string;
+  createdAt: Date;
+  metadata?: Record<string, unknown>;
+}
+
 // ── Interview Types ──
 
 export type InterviewPhase =
@@ -252,6 +269,8 @@ export interface JobPosting {
   description: string;
   requiredSkills: string[];
   createdAt: Date;
+  responsibilities?: string[];
+  requirements?: string[];
 }
 
 export interface JobPostingSummary {
@@ -294,7 +313,11 @@ export interface InterviewQAPair {
 }
 
 export interface InterviewState {
+  startedAt: Date;
   jobPosting: JobPosting;
+  systemInstruction: string;
+  scoringCriteria: InterviewScoringCriteria;
+  conversationHistory: ConversationTurn[];
   currentPhase: InterviewPhase;
   questionNumber: number;
   totalQuestions: number;
@@ -311,6 +334,9 @@ export interface InterviewRecord {
   userId?: string;
   startedAt: Date;
   completedAt?: Date;
+  systemInstruction: string;
+  scoringCriteria: InterviewScoringCriteria;
+  conversationHistory: ConversationTurn[];
   qaPairs: InterviewQAPair[];
   evaluation?: FinalEvaluation;
   status: "in_progress" | "completed" | "abandoned";
@@ -404,7 +430,11 @@ export interface TechnicalFinalEvaluation {
 }
 
 export interface TechnicalInterviewState {
+  startedAt: Date;
   jobPosting: JobPosting;
+  systemInstruction: string;
+  scoringCriteria: InterviewScoringCriteria;
+  conversationHistory: ConversationTurn[];
   currentPhase: TechnicalInterviewPhase;
   currentProblemIndex: number;
   totalProblems: number;
@@ -431,6 +461,9 @@ export interface TechnicalInterviewRecord {
   userId?: string;
   startedAt: Date;
   completedAt?: Date;
+  systemInstruction: string;
+  scoringCriteria: InterviewScoringCriteria;
+  conversationHistory: ConversationTurn[];
   qaPairs: TechnicalQAPair[];
   verbalQaPairs: VerbalTechnicalQAPair[];
   evaluation?: TechnicalFinalEvaluation;
@@ -478,7 +511,11 @@ export interface JobFitFinalEvaluation {
 }
 
 export interface JobFitInterviewState {
+  startedAt: Date;
   jobPosting: JobPosting;
+  systemInstruction: string;
+  scoringCriteria: InterviewScoringCriteria;
+  conversationHistory: ConversationTurn[];
   questions: JobFitQuestion[];
   currentQuestionIndex: number;
   totalQuestions: number;
@@ -494,6 +531,9 @@ export interface JobFitInterviewRecord {
   userId?: string;
   startedAt: Date;
   completedAt?: Date;
+  systemInstruction: string;
+  scoringCriteria: InterviewScoringCriteria;
+  conversationHistory: ConversationTurn[];
   qaPairs: JobFitQAPair[];
   evaluation?: JobFitFinalEvaluation;
   status: "in_progress" | "completed" | "abandoned";

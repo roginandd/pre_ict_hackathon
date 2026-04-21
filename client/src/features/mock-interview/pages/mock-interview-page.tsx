@@ -18,6 +18,7 @@ import {
   Video,
   VideoOff,
 } from 'lucide-react'
+import SpeechRecognition, { useSpeechRecognition } from 'react-speech-recognition'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 
 import { Badge } from '@/components/ui/badge'
@@ -107,9 +108,17 @@ export function MockInterviewPage() {
   const [isMicMuted, setIsMicMuted] = useState(false)
   const [isSharing, setIsSharing] = useState(false)
   const [isVideoOff, setIsVideoOff] = useState(false)
+  const [isPushToTalkActive, setIsPushToTalkActive] = useState(false)
+  const [spokenTranscriptRows, setSpokenTranscriptRows] = useState<string[]>([])
   const [secondsElapsed, setSecondsElapsed] = useState(765)
   const [selectedLanguage, setSelectedLanguage] = useState<TechnicalLanguage>('javascript')
   const [code, setCode] = useState(starterCodeByLanguage.javascript)
+  const {
+    browserSupportsSpeechRecognition,
+    finalTranscript,
+    resetTranscript,
+    transcript,
+  } = useSpeechRecognition()
 
   const selectedLanguageConfig = useMemo(
     () => technicalLanguages.find((language) => language.id === selectedLanguage) ?? technicalLanguages[0],
@@ -206,6 +215,85 @@ export function MockInterviewPage() {
     })
   }, [cameraReady, cameraError, phase])
 
+  useEffect(() => {
+    if (!isReady || !isAuthenticated || !browserSupportsSpeechRecognition) {
+      return
+    }
+
+    const isEditableTarget = (target: EventTarget | null) => {
+      if (!(target instanceof HTMLElement)) {
+        return false
+      }
+
+      return (
+        target.isContentEditable ||
+        target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.closest('[contenteditable="true"]') !== null
+      )
+    }
+
+    const startPushToTalk = async () => {
+      resetTranscript()
+      setIsPushToTalkActive(true)
+      await SpeechRecognition.startListening({
+        continuous: true,
+        language: 'en-US',
+      })
+    }
+
+    const stopPushToTalk = async () => {
+      await SpeechRecognition.stopListening()
+      setIsPushToTalkActive(false)
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.code !== 'Space' || event.repeat || isEditableTarget(event.target)) {
+        return
+      }
+
+      event.preventDefault()
+
+      if (isPushToTalkActive) {
+        return
+      }
+
+      void startPushToTalk()
+    }
+
+    const handleKeyUp = (event: KeyboardEvent) => {
+      if (event.code !== 'Space' || isEditableTarget(event.target)) {
+        return
+      }
+
+      event.preventDefault()
+
+      if (!isPushToTalkActive) {
+        return
+      }
+
+      void stopPushToTalk()
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    window.addEventListener('keyup', handleKeyUp)
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown)
+      window.removeEventListener('keyup', handleKeyUp)
+      void SpeechRecognition.abortListening()
+    }
+  }, [browserSupportsSpeechRecognition, isAuthenticated, isPushToTalkActive, isReady, resetTranscript])
+
+  useEffect(() => {
+    if (!finalTranscript.trim()) {
+      return
+    }
+
+    setSpokenTranscriptRows((current) => [...current, finalTranscript.trim()])
+    resetTranscript()
+  }, [finalTranscript, resetTranscript])
+
   const formattedTime = useMemo(() => {
     const minutes = Math.floor(secondsElapsed / 60)
     const seconds = secondsElapsed % 60
@@ -242,6 +330,26 @@ export function MockInterviewPage() {
             tone: 'text-emerald-300',
           },
         ]
+
+  const transcriptEntries = [
+    ...transcriptRows,
+    ...spokenTranscriptRows.map((body) => ({
+      body,
+      icon: Sparkles,
+      name: 'You',
+      tone: 'text-emerald-300',
+    })),
+    ...(isPushToTalkActive && transcript.trim()
+      ? [
+          {
+            body: transcript.trim(),
+            icon: Sparkles,
+            name: 'You (live)',
+            tone: 'text-emerald-300',
+          },
+        ]
+      : []),
+  ]
 
   const handleSubmitCode = () => {
     navigate(getInterviewAnalysisRoute(role))
@@ -358,7 +466,19 @@ export function MockInterviewPage() {
           </div>
 
           <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
-            <TranscriptPanel rows={transcriptRows} />
+            <TranscriptPanel
+              helperText={
+                browserSupportsSpeechRecognition
+                  ? isPushToTalkActive
+                    ? transcript.trim()
+                      ? `Listening: ${transcript.trim()}`
+                      : 'Listening... release Space to post your speech.'
+                    : 'Hold Space to record your speech and release to post it.'
+                  : 'Speech recognition is not supported in this browser.'
+              }
+              isListening={isPushToTalkActive}
+              rows={transcriptEntries}
+            />
 
             <div className="flex flex-col justify-end gap-3">
               <div className="grid grid-cols-4 gap-2">
@@ -686,8 +806,12 @@ function UserCameraPanel({
 }
 
 function TranscriptPanel({
+  helperText,
+  isListening,
   rows,
 }: {
+  helperText?: string
+  isListening?: boolean
   rows: Array<{ body: string; icon: typeof Bot; name: string; tone: string }>
 }) {
   return (
@@ -702,6 +826,18 @@ function TranscriptPanel({
         </Badge>
       </CardHeader>
       <CardContent className="flex flex-col gap-5 bg-[#111722] p-5">
+        {helperText ? (
+          <div
+            className={cn(
+              'rounded-2xl border px-4 py-3 text-sm leading-6',
+              isListening
+                ? 'border-blue-400/30 bg-blue-500/10 text-blue-100'
+                : 'border-slate-700 bg-slate-900/40 text-slate-300'
+            )}
+          >
+            {helperText}
+          </div>
+        ) : null}
         {rows.map((row) => (
           <TranscriptRow body={row.body} icon={row.icon} key={row.name + row.body} name={row.name} tone={row.tone} />
         ))}
