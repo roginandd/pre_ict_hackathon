@@ -12,18 +12,19 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
-import { Dialog } from '@/components/ui/dialog'
 import { LoadingState } from '@/components/ui/loading-state'
 import { Textarea } from '@/components/ui/textarea'
 import { useAuth } from '@/features/auth/auth-context'
+import type { ApplicantProfile } from '@/features/auth/types'
 import { OnboardingManualPreview } from '@/features/onboarding/components/onboarding-manual-preview'
+import { OnboardingProfilePreviewDialog } from '@/features/onboarding/components/onboarding-profile-preview-dialog'
 import {
   getManualCompletionScore,
   initialManualFormData,
   manualSteps,
   type ManualFormData,
 } from '@/features/onboarding/lib/onboarding-manual-content'
-import { apiClient, getApiErrorMessage } from '@/lib/axios'
+import { apiClient, extractApiData, getApiErrorMessage } from '@/lib/axios'
 import { APP_ROUTES } from '@/lib/constants'
 
 export function OnboardingManualBuilder() {
@@ -32,12 +33,14 @@ export function OnboardingManualBuilder() {
   const [formData, setFormData] = useState<ManualFormData>(initialManualFormData)
   const [error, setError] = useState<string | null>(null)
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [isSuccessOpen, setIsSuccessOpen] = useState(false)
+  const [isPreviewOpen, setIsPreviewOpen] = useState(false)
+  const [previewError, setPreviewError] = useState<string | null>(null)
+  const [previewProfile, setPreviewProfile] = useState<ApplicantProfile | null>(null)
 
   const currentStep = manualSteps[0]
   const completionScore = useMemo(() => getManualCompletionScore(formData), [formData])
 
-  const handleSubmit = async () => {
+  const handlePreview = async () => {
     if (!formData.resumeText.trim()) {
       setError('Paste your resume text before continuing.')
       return
@@ -51,16 +54,38 @@ export function OnboardingManualBuilder() {
       form.append('resumeText', formData.resumeText.trim())
       form.append('useAiCertNormalization', 'true')
 
-      await apiClient.post('/users/me/applicant-profile/manual', form, {
-        headers: {
-          'Content-Type': 'multipart/form-data',
-        },
+      const previewResponse = await apiClient.post('/resume/extract-profile', {
+        resumeText: formData.resumeText.trim(),
+        useAiCertNormalization: true,
       })
+      const extractedProfile =
+        extractApiData<{ candidateProfile: ApplicantProfile }>(previewResponse.data)?.candidateProfile ?? null
 
-      await refreshUser()
-      setIsSuccessOpen(true)
+      if (!extractedProfile) {
+        throw new Error('Could not generate a profile preview.')
+      }
+
+      setPreviewProfile(extractedProfile)
+      setPreviewError(null)
+      setIsPreviewOpen(true)
     } catch (submitError) {
       setError(getApiErrorMessage(submitError))
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const handleSaveProfile = async (profile: ApplicantProfile) => {
+    setIsSubmitting(true)
+    setPreviewError(null)
+
+    try {
+      await apiClient.put('/users/me/applicant-profile', profile)
+      await refreshUser()
+      setIsPreviewOpen(false)
+      navigate(APP_ROUTES.dashboard, { replace: true })
+    } catch (saveError) {
+      setPreviewError(getApiErrorMessage(saveError))
     } finally {
       setIsSubmitting(false)
     }
@@ -157,16 +182,16 @@ export function OnboardingManualBuilder() {
               <Button
                 className="rounded-xl px-6"
                 disabled={!formData.resumeText.trim() || isSubmitting || !isAuthenticated}
-                onClick={() => void handleSubmit()}
+                onClick={() => void handlePreview()}
                 type="button"
               >
-                {isSubmitting ? 'Saving profile…' : 'Continue to home'}
+                {isSubmitting ? 'Preparing preview…' : 'Preview profile'}
                 <ArrowRight data-icon="inline-end" />
               </Button>
             </div>
 
             {isSubmitting ? (
-              <LoadingState className="justify-start" label="Submitting profile to the backend" />
+              <LoadingState className="justify-start" label="Preparing profile preview" />
             ) : null}
 
             {error ? (
@@ -181,18 +206,15 @@ export function OnboardingManualBuilder() {
 
       <OnboardingManualPreview data={formData} />
 
-      <Dialog
-        description="Your applicant profile was created from the pasted resume text."
-        footer={<Button onClick={() => navigate(APP_ROUTES.dashboard)}>Open dashboard</Button>}
-        onClose={() => setIsSuccessOpen(false)}
-        open={isSuccessOpen}
-        title="Profile saved"
-      >
-        <p className="text-sm leading-7 text-slate-600">
-          The frontend sent your resume text to `/users/me/applicant-profile/manual` and refreshed
-          the authenticated user state.
-        </p>
-      </Dialog>
+      <OnboardingProfilePreviewDialog
+        error={previewError}
+        isSaving={isSubmitting}
+        onClose={() => setIsPreviewOpen(false)}
+        onSave={handleSaveProfile}
+        open={isPreviewOpen}
+        profile={previewProfile}
+        sourceLabel="your pasted resume text"
+      />
     </div>
   )
 }

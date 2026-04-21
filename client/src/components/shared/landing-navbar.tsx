@@ -21,7 +21,7 @@ export function LandingNavbar() {
           <span className="flex size-9 items-center justify-center rounded-xl border border-primary/12 bg-primary/8 text-primary">
             <Sparkles className="size-4" />
           </span>
-          <span className="text-2xl font-semibold tracking-tight">InterviewAI</span>
+          <span className="text-2xl font-semibold tracking-tight">Concordia</span>
         </Link>
 
         <nav aria-label="Primary" className="hidden items-center gap-3 md:flex">

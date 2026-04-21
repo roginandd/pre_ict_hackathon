@@ -28,7 +28,7 @@ export const appRoutes: RouteObject[] = [
     path: APP_ROUTES.dashboard,
   },
   {
-    element: <InterviewAnalysisPage />,
+  element: <InterviewAnalysisPage />,
     path: APP_ROUTES.interviewAnalysis,
   },
   {

@@ -199,7 +199,7 @@ export function LandingPage() {
               <CardContent className="px-8 pb-8 pt-5">
                 <div className="overflow-hidden rounded-xl border border-slate-900/10 bg-slate-900">
                   <img
-                    alt="InterviewAI analytics dashboard"
+                    alt="Concordia analytics dashboard"
                     className="h-44 w-full object-cover object-center md:h-52"
                     src={heroImage}
                   />
@@ -264,7 +264,7 @@ export function LandingPage() {
           <Separator className="mb-12 bg-border/70" />
           <div className="grid gap-10 md:grid-cols-[1.6fr_repeat(3,1fr)]">
             <div className="max-w-xs">
-              <h3 className="text-lg font-bold tracking-tight text-slate-900">InterviewAI</h3>
+              <h3 className="text-lg font-bold tracking-tight text-slate-900">Concordia</h3>
               <p className="mt-4 text-sm leading-6 text-slate-500">
                 Elevating interview preparation through the power of clarity and artificial
                 intelligence.
@@ -293,7 +293,7 @@ export function LandingPage() {
 
           <Separator className="my-10 bg-border/70" />
           <p className="text-center text-xs text-slate-400">
-            © 2024 InterviewAI. Clarity through Expansiveness.
+            © 2024 Concordia. Clarity through Expansiveness.
           </p>
         </div>
       </footer>

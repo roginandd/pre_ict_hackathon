@@ -22,17 +22,15 @@ export function LoginPage() {
       return
     }
 
-    void completeOAuthLogin(accessToken).then(() => {
-      navigate(APP_ROUTES.dashboard, { replace: true })
-    })
-  }, [completeOAuthLogin, navigate, searchParams])
+    void completeOAuthLogin(accessToken)
+  }, [completeOAuthLogin, searchParams])
 
   useEffect(() => {
     if (!isReady || !isAuthenticated) {
       return
     }
 
-    navigate(user?.applicantProfile ? APP_ROUTES.dashboard : APP_ROUTES.onboard, { replace: true })
+    navigate(user?.needsOnboarding ? APP_ROUTES.onboard : APP_ROUTES.profile, { replace: true })
   }, [isAuthenticated, isReady, navigate, user])
 
   if ((isLoading && !isReady) || searchParams.has('accessToken')) {
@@ -52,7 +50,7 @@ export function LoginPage() {
           <span className="flex size-10 items-center justify-center rounded-2xl bg-white/85 text-primary shadow-[0_12px_32px_-20px_rgba(37,99,235,0.5)]">
             <Sparkles size={18} />
           </span>
-          <span className="text-[1.65rem] font-semibold tracking-tight">InterviewAI</span>
+          <span className="text-[1.65rem] font-semibold tracking-tight">Concordia</span>
         </Link>
 
         <Link className="text-sm font-medium text-primary transition-colors hover:text-slate-950" to="/">
@@ -81,7 +79,7 @@ export function LoginPage() {
       <footer className="border-t border-slate-200/80 bg-white/38 backdrop-blur-xl">
         <div className="mx-auto flex w-full max-w-[1600px] flex-col gap-6 px-6 py-8 text-sm text-slate-500 md:flex-row md:items-center md:justify-between md:px-10">
           <Link className="text-[1.65rem] font-semibold tracking-tight text-slate-900" to="/">
-            InterviewAI
+            Concordia
           </Link>
 
           <nav aria-label="Footer" className="flex flex-wrap items-center gap-6">
@@ -92,7 +90,7 @@ export function LoginPage() {
             ))}
           </nav>
 
-          <p>© 2026 InterviewAI. All rights reserved.</p>
+          <p>© 2026 Concordia. All rights reserved.</p>
         </div>
       </footer>
     </div>

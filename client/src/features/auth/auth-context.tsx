@@ -103,7 +103,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
       completeOAuthLogin,
       error,
       isAuthenticated: Boolean(user),
-      isOnboarding: Boolean(user && !user.applicantProfile?.basicInfo?.fullName),
+      isOnboarding: Boolean(user?.needsOnboarding),
       isLoading,
       isReady,
       logout,

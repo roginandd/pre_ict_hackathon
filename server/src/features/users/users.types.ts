@@ -11,6 +11,7 @@ export type User = {
   googleId: string;
   email: string;
   displayName: string;
+  needsOnboarding?: boolean;
   avatarUrl?: string;
   name?: string;
   photoUrl?: string;
@@ -112,6 +113,7 @@ export type CreateUserInput = {
   googleId: string;
   email: string;
   displayName: string;
+  needsOnboarding?: boolean;
   avatarUrl?: string;
   applicantProfile?: ApplicantProfile;
 };

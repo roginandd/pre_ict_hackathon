@@ -48,6 +48,7 @@ export class AuthService {
           googleId: `local:${randomUUID()}`,
           email,
           displayName: applicantProfile.basicInfo.fullName.trim() || email.split("@")[0] || "Applicant",
+          needsOnboarding: false,
           applicantProfile
         });
 

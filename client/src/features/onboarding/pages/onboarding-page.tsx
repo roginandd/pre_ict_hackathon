@@ -1,5 +1,8 @@
-import { useSearchParams } from 'react-router-dom'
+import { useEffect } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 
+import { LoadingState } from '@/components/ui/loading-state'
+import { useAuth } from '@/features/auth/auth-context'
 import { OnboardingFooter } from '@/features/onboarding/components/onboarding-footer'
 import { OnboardingHeader } from '@/features/onboarding/components/onboarding-header'
 import { OnboardingHero } from '@/features/onboarding/components/onboarding-hero'
@@ -11,12 +14,29 @@ import {
   footerLinks,
   onboardingOptions,
 } from '@/features/onboarding/lib/onboarding-content'
+import { APP_ROUTES } from '@/lib/constants'
 
 export function OnboardingPage() {
+  const { isAuthenticated, isReady, user } = useAuth()
+  const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const method = searchParams.get('method')
   const isManualMode = method === 'manual'
   const isUploadMode = method === 'upload'
+
+  useEffect(() => {
+    if (!isReady || !isAuthenticated) {
+      return
+    }
+
+    if (user && !user.needsOnboarding) {
+      navigate(APP_ROUTES.profile, { replace: true })
+    }
+  }, [isAuthenticated, isReady, navigate, user])
+
+  if (!isReady) {
+    return <LoadingState className="min-h-screen" label="Loading onboarding" />
+  }
 
   return (
     <div className="relative min-h-screen overflow-hidden bg-white text-slate-900">

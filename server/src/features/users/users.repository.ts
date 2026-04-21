@@ -49,6 +49,7 @@ export class UsersRepository {
       googleId: input.googleId,
       email: input.email,
       displayName: input.displayName,
+      needsOnboarding: input.needsOnboarding ?? true,
       createdAt: now,
       updatedAt: now
     };
@@ -76,6 +77,7 @@ export class UsersRepository {
       googleId: input.googleId,
       email: input.email,
       displayName: input.displayName,
+      needsOnboarding: input.needsOnboarding ?? existing?.needsOnboarding ?? true,
       createdAt: existing?.createdAt ?? now,
       updatedAt: now
     };
@@ -140,6 +142,7 @@ export class UsersRepository {
     const updated: Omit<User, "id"> = {
       ...existing,
       applicantProfile,
+      needsOnboarding: false,
       updatedAt: new Date().toISOString()
     };
 
@@ -167,6 +170,7 @@ export class UsersRepository {
       ...existing,
       email: profile.email,
       displayName: profile.displayName,
+      needsOnboarding: existing.needsOnboarding ?? true,
       updatedAt: new Date().toISOString()
     };
 

@@ -12,10 +12,11 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
-import { Dialog } from '@/components/ui/dialog'
 import { LoadingState } from '@/components/ui/loading-state'
 import { useAuth } from '@/features/auth/auth-context'
-import { getApiErrorMessage } from '@/lib/axios'
+import type { ApplicantProfile } from '@/features/auth/types'
+import { OnboardingProfilePreviewDialog } from '@/features/onboarding/components/onboarding-profile-preview-dialog'
+import { extractApiData, getApiErrorMessage } from '@/lib/axios'
 import { APP_ROUTES } from '@/lib/constants'
 import { apiClient } from '@/lib/axios'
 
@@ -35,7 +36,9 @@ export function OnboardingUploadBuilder() {
   const inputRef = useRef<HTMLInputElement | null>(null)
   const [isDragging, setIsDragging] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [isSuccessOpen, setIsSuccessOpen] = useState(false)
+  const [isPreviewOpen, setIsPreviewOpen] = useState(false)
+  const [previewError, setPreviewError] = useState('')
+  const [previewProfile, setPreviewProfile] = useState<ApplicantProfile | null>(null)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [error, setError] = useState('')
 
@@ -55,7 +58,7 @@ export function OnboardingUploadBuilder() {
     setError('')
   }
 
-  const handleSubmit = async () => {
+  const handlePreview = async () => {
     if (!selectedFile) {
       setError('Choose a PDF resume first.')
       return
@@ -65,20 +68,52 @@ export function OnboardingUploadBuilder() {
     setError('')
 
     try {
-      const form = new FormData()
-      form.append('file', selectedFile)
-      form.append('useAiCertNormalization', 'true')
+      const uploadForm = new FormData()
+      uploadForm.append('resume', selectedFile)
 
-      await apiClient.post('/users/me/applicant-profile/from-resume', form, {
+      const uploadResponse = await apiClient.post('/resume/upload', uploadForm, {
         headers: {
           'Content-Type': 'multipart/form-data',
         },
       })
+      const resumeUrl = extractApiData<{ resumeUrl: string }>(uploadResponse.data)?.resumeUrl
 
-      await refreshUser()
-      setIsSuccessOpen(true)
+      if (!resumeUrl) {
+        throw new Error('Could not upload the resume for preview.')
+      }
+
+      const previewResponse = await apiClient.post('/resume/extract-profile', {
+        resumeUrl,
+        useAiCertNormalization: true,
+      })
+      const extractedProfile =
+        extractApiData<{ candidateProfile: ApplicantProfile }>(previewResponse.data)?.candidateProfile ?? null
+
+      if (!extractedProfile) {
+        throw new Error('Could not generate a profile preview.')
+      }
+
+      setPreviewProfile(extractedProfile)
+      setPreviewError('')
+      setIsPreviewOpen(true)
     } catch (submitError) {
       setError(getApiErrorMessage(submitError))
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const handleSaveProfile = async (profile: ApplicantProfile) => {
+    setIsSubmitting(true)
+    setPreviewError('')
+
+    try {
+      await apiClient.put('/users/me/applicant-profile', profile)
+      await refreshUser()
+      setIsPreviewOpen(false)
+      navigate(APP_ROUTES.dashboard, { replace: true })
+    } catch (saveError) {
+      setPreviewError(getApiErrorMessage(saveError))
     } finally {
       setIsSubmitting(false)
     }
@@ -185,15 +220,15 @@ export function OnboardingUploadBuilder() {
             <Button
               className="rounded-xl px-6"
               disabled={!selectedFile || isSubmitting || !isAuthenticated}
-              onClick={() => void handleSubmit()}
+              onClick={() => void handlePreview()}
               type="button"
             >
-              {isSubmitting ? 'Extracting profile…' : 'Use this resume'}
+              {isSubmitting ? 'Preparing preview…' : 'Preview profile'}
             </Button>
           </div>
 
           {isSubmitting ? (
-            <LoadingState className="mt-6 justify-start" label="Uploading resume and extracting profile" />
+            <LoadingState className="mt-6 justify-start" label="Preparing profile preview" />
           ) : null}
 
           {error ? (
@@ -227,22 +262,15 @@ export function OnboardingUploadBuilder() {
         </CardContent>
       </Card>
 
-      <Dialog
-        description="Your profile is synced with the backend. You can now review jobs and start applications."
-        footer={
-          <Button onClick={() => navigate(APP_ROUTES.dashboard)}>
-            Open dashboard
-          </Button>
-        }
-        onClose={() => setIsSuccessOpen(false)}
-        open={isSuccessOpen}
-        title="Resume processed"
-      >
-        <p className="text-sm leading-7 text-slate-600">
-          The uploaded PDF was sent to `/users/me/applicant-profile/from-resume` and your account
-          context was refreshed from the backend.
-        </p>
-      </Dialog>
+      <OnboardingProfilePreviewDialog
+        error={previewError}
+        isSaving={isSubmitting}
+        onClose={() => setIsPreviewOpen(false)}
+        onSave={handleSaveProfile}
+        open={isPreviewOpen}
+        profile={previewProfile}
+        sourceLabel="your uploaded PDF"
+      />
     </div>
   )
 }

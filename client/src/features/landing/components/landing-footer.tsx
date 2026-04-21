@@ -18,7 +18,7 @@ export function LandingFooter({ columns }: LandingFooterProps) {
         <Separator className="mb-12 bg-border/70" />
         <div className="grid gap-10 md:grid-cols-[1.6fr_repeat(3,1fr)]">
           <div className="max-w-xs">
-            <h3 className="text-lg font-bold tracking-tight text-slate-900">InterviewAI</h3>
+            <h3 className="text-lg font-bold tracking-tight text-slate-900">Concordia</h3>
             <p className="mt-4 text-sm leading-6 text-slate-500">
               Elevating interview preparation through the power of clarity and artificial
               intelligence.
@@ -47,7 +47,7 @@ export function LandingFooter({ columns }: LandingFooterProps) {
 
         <Separator className="my-10 bg-border/70" />
         <p className="text-center text-xs text-slate-400">
-          © 2024 InterviewAI. Clarity through Expansiveness.
+          © 2024 Concordia. Clarity through Expansiveness.
         </p>
       </div>
     </footer>

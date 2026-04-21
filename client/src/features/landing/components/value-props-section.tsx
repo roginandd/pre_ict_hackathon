@@ -29,7 +29,7 @@ export function ValuePropsSection() {
           <CardContent className="px-8 pb-8 pt-5">
             <div className="overflow-hidden rounded-xl border border-slate-900/10 bg-slate-900">
               <img
-                alt="InterviewAI analytics dashboard"
+                alt="Concordia analytics dashboard"
                 className="h-44 w-full object-cover object-center md:h-52"
                 src={heroImage}
               />

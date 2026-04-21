@@ -94,7 +94,7 @@ export function AuthenticatedNavbar() {
             <Sparkles className="size-4" />
           </span>
           <div className="flex flex-col gap-0.5">
-            <span className="text-2xl font-semibold tracking-tight">InterviewAI</span>
+            <span className="text-2xl font-semibold tracking-tight">Concordia</span>
             <span className="text-xs text-slate-500">
               {user?.displayName || user?.email || 'Authenticated session'}
             </span>
