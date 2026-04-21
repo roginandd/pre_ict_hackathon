@@ -185,6 +185,175 @@ const swaggerOptions: swaggerJsdoc.Options = {
               }
             }
           }
+        },
+        JobPostingSummary: {
+          type: "object",
+          properties: {
+            id: { type: "string", example: "job_123" },
+            companyName: { type: "string", example: "VoiceFlow AI" },
+            title: { type: "string", example: "AI Engineer" },
+            roleLevel: { type: "string", example: "Mid" },
+            industry: { type: "string", example: "Artificial Intelligence" }
+          }
+        },
+        QuestionFeedback: {
+          type: "object",
+          properties: {
+            strengths: { type: "array", items: { type: "string" } },
+            areasForImprovement: { type: "array", items: { type: "string" } },
+            suggestions: { type: "string", example: "Use more concrete examples and outcomes." },
+            score: { type: "integer", minimum: 1, maximum: 5, example: 4 }
+          }
+        },
+        FinalEvaluation: {
+          type: "object",
+          properties: {
+            scores: {
+              type: "object",
+              properties: {
+                background: { type: "number", example: 20 },
+                technical: { type: "number", example: 21 },
+                motivation: { type: "number", example: 17 },
+                communication: { type: "number", example: 18 },
+                professionalism: { type: "number", example: 9 },
+                total: { type: "number", example: 85 }
+              }
+            },
+            hiringRecommendation: {
+              type: "string",
+              enum: ["strong_hire", "hire", "lean_hire", "lean_no_hire", "no_hire"],
+              example: "hire"
+            },
+            overallStrengths: { type: "array", items: { type: "string" } },
+            overallImprovements: { type: "array", items: { type: "string" } },
+            advice: { type: "string", example: "Keep answers concise and support them with results." },
+            summary: { type: "string", example: "The candidate communicated well and showed solid role fit." }
+          }
+        },
+        TechnicalFinalEvaluation: {
+          type: "object",
+          properties: {
+            scores: {
+              type: "object",
+              properties: {
+                correctness: { type: "number", example: 34 },
+                codeQuality: { type: "number", example: 20 },
+                logic: { type: "number", example: 21 },
+                communication: { type: "number", example: 8 },
+                total: { type: "number", example: 83 }
+              }
+            },
+            hiringRecommendation: {
+              type: "string",
+              enum: ["strong_hire", "hire", "lean_hire", "lean_no_hire", "no_hire"],
+              example: "hire"
+            },
+            overallStrengths: { type: "array", items: { type: "string" } },
+            overallImprovements: { type: "array", items: { type: "string" } },
+            advice: { type: "string", example: "Explain tradeoffs more clearly during solution walkthroughs." },
+            summary: { type: "string", example: "The candidate solved the coding problem with minor issues." }
+          }
+        },
+        JobFitFinalEvaluation: {
+          type: "object",
+          properties: {
+            scores: {
+              type: "object",
+              properties: {
+                workStyleAlignment: { type: "number", example: 25 },
+                conflictHandling: { type: "number", example: 22 },
+                motivationAlignment: { type: "number", example: 20 },
+                communicationPresence: { type: "number", example: 13 },
+                total: { type: "number", example: 80 }
+              }
+            },
+            hiringRecommendation: {
+              type: "string",
+              enum: ["strong_hire", "hire", "lean_hire", "lean_no_hire", "no_hire"],
+              example: "lean_hire"
+            },
+            overallStrengths: { type: "array", items: { type: "string" } },
+            overallImprovements: { type: "array", items: { type: "string" } },
+            advice: { type: "string", example: "Give clearer examples about conflict resolution and motivation." },
+            summary: { type: "string", example: "The candidate appears coachable and generally aligned with the team." }
+          }
+        },
+        InterviewRecord: {
+          type: "object",
+          properties: {
+            sessionId: { type: "string", example: "session_abc123" },
+            jobPostingId: { type: "string", example: "job_123" },
+            userId: { type: "string", example: "swagger-dev-user" },
+            startedAt: { type: "string", format: "date-time" },
+            completedAt: { type: "string", format: "date-time" },
+            qaPairs: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  questionNumber: { type: "integer", example: 1 },
+                  phase: {
+                    type: "string",
+                    enum: ["background", "technical", "motivation", "behavioral"],
+                    example: "background"
+                  },
+                  question: { type: "string", example: "Tell me about yourself." },
+                  answerTranscript: { type: "string", example: "I am a backend developer with 3 years of experience..." },
+                  feedback: { $ref: "#/components/schemas/QuestionFeedback" }
+                }
+              }
+            },
+            evaluation: { $ref: "#/components/schemas/FinalEvaluation" },
+            status: {
+              type: "string",
+              enum: ["in_progress", "completed", "abandoned"],
+              example: "completed"
+            }
+          }
+        },
+        FinalHiringDecision: {
+          type: "object",
+          properties: {
+            decision: {
+              type: "string",
+              enum: ["offer_extended", "conditional_offer", "talent_pool", "rejected"],
+              example: "conditional_offer"
+            },
+            overallScore: { type: "number", example: 82 },
+            scoreBreakdown: {
+              type: "object",
+              properties: {
+                resumeScore: { type: "object" },
+                phase1Score: { type: "object" },
+                phase2Score: { type: "object" },
+                phase3Score: { type: "object" }
+              }
+            },
+            performanceSummary: { type: "object" },
+            developmentRoadmap: { type: "object" },
+            consistencyCheck: { type: "object" },
+            summary: {
+              type: "string",
+              example: "Candidate passed the interview sequence with a strong technical showing and acceptable culture fit."
+            }
+          }
+        },
+        GenerateFinalDecisionRequest: {
+          type: "object",
+          required: [
+            "applicationId",
+            "jobPostingId",
+            "phase1Evaluation",
+            "phase2Evaluation",
+            "phase3Evaluation"
+          ],
+          properties: {
+            applicationId: { type: "string", example: "application_123" },
+            jobPostingId: { type: "string", example: "job_123" },
+            phase1Evaluation: { $ref: "#/components/schemas/FinalEvaluation" },
+            phase2Evaluation: { $ref: "#/components/schemas/TechnicalFinalEvaluation" },
+            phase3Evaluation: { $ref: "#/components/schemas/JobFitFinalEvaluation" }
+          }
         }
       }
     },
@@ -194,7 +363,9 @@ const swaggerOptions: swaggerJsdoc.Options = {
       { name: "Users" },
       { name: "AI" },
       { name: "Resume" },
-      { name: "Jobs" }
+      { name: "Jobs" },
+      { name: "Voice Chat" },
+      { name: "Hiring" }
     ],
     paths: {
       "/api/v1/health": {
@@ -622,6 +793,143 @@ const swaggerOptions: swaggerJsdoc.Options = {
             },
             "400": { description: "Invalid payload, missing applicant profile, or job posting not found" },
             "401": { description: "Unauthorized" }
+          }
+        }
+      },
+      "/api/v1/voice-chat/status": {
+        get: {
+          tags: ["Voice Chat"],
+          summary: "Get voice chat service status",
+          responses: {
+            "200": {
+              description: "Voice chat service status and active session count"
+            }
+          }
+        }
+      },
+      "/api/v1/voice-chat/sessions": {
+        get: {
+          tags: ["Voice Chat"],
+          summary: "List active voice chat sessions",
+          responses: {
+            "200": {
+              description: "Active in-memory sessions for debug/admin visibility"
+            }
+          }
+        }
+      },
+      "/api/v1/voice-chat/job-postings": {
+        get: {
+          tags: ["Voice Chat"],
+          summary: "List job postings available for AI interview sessions",
+          responses: {
+            "200": {
+              description: "Available interview job postings",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "array",
+                    items: { $ref: "#/components/schemas/JobPostingSummary" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "/api/v1/voice-chat/job-postings/{id}": {
+        get: {
+          tags: ["Voice Chat"],
+          summary: "Get a single job posting used to generate interview flows",
+          parameters: [
+            {
+              in: "path",
+              name: "id",
+              required: true,
+              schema: { type: "string" }
+            }
+          ],
+          responses: {
+            "200": {
+              description: "Job posting details for interview generation"
+            },
+            "404": { description: "Job posting not found" }
+          }
+        }
+      },
+      "/api/v1/voice-chat/interviews/{id}": {
+        get: {
+          tags: ["Voice Chat"],
+          summary: "Get a stored intro interview record",
+          parameters: [
+            {
+              in: "path",
+              name: "id",
+              required: true,
+              schema: { type: "string" }
+            }
+          ],
+          responses: {
+            "200": {
+              description: "Stored interview session with transcript and evaluation",
+              content: {
+                "application/json": {
+                  schema: {
+                    $ref: "#/components/schemas/InterviewRecord"
+                  }
+                }
+              }
+            },
+            "404": { description: "Interview record not found" }
+          }
+        }
+      },
+      "/api/v1/hiring/final-decision": {
+        post: {
+          tags: ["Hiring"],
+          summary: "Generate the unified final pass/fail or next-stage decision",
+          security: [{ bearerAuth: [] }],
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  $ref: "#/components/schemas/GenerateFinalDecisionRequest"
+                }
+              }
+            }
+          },
+          responses: {
+            "200": {
+              description: "Unified hiring decision across resume, intro, technical, and job-fit phases",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: {
+                      success: { type: "boolean", example: true },
+                      data: { $ref: "#/components/schemas/FinalHiringDecision" }
+                    }
+                  }
+                }
+              }
+            },
+            "400": { description: "Missing required fields" },
+            "401": { description: "Unauthorized" },
+            "404": { description: "Application or job posting not found" }
+          }
+        }
+      },
+      "/ws/voice-chat": {
+        get: {
+          tags: ["Voice Chat"],
+          summary: "WebSocket contract for realtime AI voice and interview sessions",
+          description:
+            "Swagger UI documents this WebSocket endpoint but does not execute WebSocket sessions. Connect with a WebSocket client to `ws://localhost:{PORT}/ws/voice-chat`. Client messages include `start_session`, `audio_message`, `start_technical_session`, `code_submit`, `start_job_fit_session`, and `end_session`. Server messages include `session_started`, `response_text`, `response_audio`, `interview_started`, `technical_interview_started`, `technical_problem`, `technical_interview_complete`, `job_fit_interview_started`, `job_fit_interview_complete`, and `interview_complete`.",
+          responses: {
+            "101": {
+              description: "WebSocket protocol upgrade"
+            }
           }
         }
       }

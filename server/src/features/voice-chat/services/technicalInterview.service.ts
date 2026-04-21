@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { db } from "../../../config/firebase.js";
 import { geminiService } from "./gemini.service.js";
 import { logger } from "../../../utils/logger.js";
@@ -509,6 +508,9 @@ class TechnicalInterviewService {
     qaPair: TechnicalQAPair;
   }> {
     const problem = state.problems[state.currentProblemIndex];
+    if (!problem) {
+      throw new Error(`Missing coding problem at index ${state.currentProblemIndex}`);
+    }
     const submission = state.pendingSubmission!;
 
     const feedback = await this.evaluateSubmission(
@@ -539,7 +541,7 @@ class TechnicalInterviewService {
       // All coding done — transition to verbal questions phase
       state.currentPhase = "verbal_questions";
       state.currentVerbalIndex = 0;
-      state.pendingVerbalQuestion = state.verbalQuestions[0].question;
+      state.pendingVerbalQuestion = state.verbalQuestions[0]?.question ?? null;
     } else {
       state.isComplete = true;
       state.currentPhase = "completed";
@@ -597,6 +599,9 @@ class TechnicalInterviewService {
     qaPair: VerbalTechnicalQAPair;
   }> {
     const question = state.verbalQuestions[state.currentVerbalIndex];
+    if (!question) {
+      throw new Error(`Missing verbal question at index ${state.currentVerbalIndex}`);
+    }
 
     const feedback = await this.evaluateVerbalAnswer(state.jobPosting, question, answerTranscript);
 
@@ -613,7 +618,8 @@ class TechnicalInterviewService {
     // Move to next verbal question or complete
     if (state.currentVerbalIndex + 1 < state.totalVerbalQuestions) {
       state.currentVerbalIndex += 1;
-      state.pendingVerbalQuestion = state.verbalQuestions[state.currentVerbalIndex].question;
+      state.pendingVerbalQuestion =
+        state.verbalQuestions[state.currentVerbalIndex]?.question ?? null;
     } else {
       state.isComplete = true;
       state.currentPhase = "completed";

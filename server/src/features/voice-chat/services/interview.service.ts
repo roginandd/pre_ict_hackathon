@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { db } from "../../../config/firebase.js";
 import { geminiService } from "./gemini.service.js";
 import { logger } from "../../../utils/logger.js";
@@ -15,17 +14,16 @@ import type {
 const INTERVIEW_COLLECTION = "interviewSessions";
 
 // ── Question counts per phase ──
-const PHASE_QUESTION_COUNTS: Record<
-  string,
-  { background: number; motivation: number; behavioral: number }
-> = {
+type InterviewQuestionCounts = { background: number; motivation: number; behavioral: number };
+
+const PHASE_QUESTION_COUNTS: Record<string, InterviewQuestionCounts> = {
   junior: { background: 1, motivation: 0, behavioral: 1 },
   mid: { background: 1, motivation: 0, behavioral: 1 },
   senior: { background: 1, motivation: 0, behavioral: 1 },
 };
 
-function getQuestionCounts(roleLevel: string) {
-  return PHASE_QUESTION_COUNTS[roleLevel.toLowerCase()] ?? PHASE_QUESTION_COUNTS.mid;
+function getQuestionCounts(roleLevel: string): InterviewQuestionCounts {
+  return PHASE_QUESTION_COUNTS[roleLevel.toLowerCase()] ?? PHASE_QUESTION_COUNTS.mid!;
 }
 
 function getTotalQuestions(roleLevel: string): number {
@@ -308,9 +306,9 @@ class InterviewService {
     let detectedPhase: InterviewPhase | null = null;
 
     if (questionMatch) {
-      extractedQuestion = questionMatch[3].trim();
-      const phaseStr = questionMatch[2].toLowerCase();
-      if (["background", "motivation", "behavioral"].includes(phaseStr)) {
+      extractedQuestion = questionMatch[3]?.trim() ?? null;
+      const phaseStr = questionMatch[2]?.toLowerCase();
+      if (phaseStr && ["background", "motivation", "behavioral"].includes(phaseStr)) {
         detectedPhase = phaseStr as InterviewPhase;
       }
     } else if (!isComplete) {

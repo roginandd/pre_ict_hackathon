@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { db } from "../../../config/firebase.js";
 import { geminiService } from "./gemini.service.js";
 import { logger } from "../../../utils/logger.js";
@@ -426,9 +425,9 @@ class JobFitInterviewService {
     let detectedCategory: JobFitQuestionCategory | null = null;
 
     if (questionMatch) {
-      extractedQuestion = questionMatch[1].trim();
+      extractedQuestion = questionMatch[1]?.trim() ?? null;
       const categoryMatch = cleanedText.match(/Question\s+\d+\s*\(([^)]+)\)/i);
-      if (categoryMatch) {
+      if (categoryMatch?.[1]) {
         const catStr = categoryMatch[1].toLowerCase().trim();
         if (catStr.includes("work style")) detectedCategory = "work_style";
         else if (catStr.includes("conflict")) detectedCategory = "conflict_solving";

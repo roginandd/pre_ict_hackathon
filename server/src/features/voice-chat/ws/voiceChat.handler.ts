@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { WebSocket, WebSocketServer } from "ws";
 import type { Server } from "http";
 import { sessionService } from "../services/session.service.js";
@@ -203,6 +202,11 @@ function handleConnection(ws: WebSocket): void {
                     // Transition to verbal questions phase
                     const verbalQ =
                       technicalState.verbalQuestions[technicalState.currentVerbalIndex];
+                    if (!verbalQ) {
+                      throw new Error(
+                        `Missing verbal question at index ${technicalState.currentVerbalIndex}`
+                      );
+                    }
                     send(ws, {
                       type: "verbal_question",
                       questionIndex: technicalState.currentVerbalIndex,
@@ -262,6 +266,11 @@ function handleConnection(ws: WebSocket): void {
                   } else {
                     // Send next problem
                     const nextProblem = technicalState.problems[technicalState.currentProblemIndex];
+                    if (!nextProblem) {
+                      throw new Error(
+                        `Missing coding problem at index ${technicalState.currentProblemIndex}`
+                      );
+                    }
                     send(ws, {
                       type: "technical_problem",
                       problemIndex: technicalState.currentProblemIndex,
@@ -370,6 +379,11 @@ function handleConnection(ws: WebSocket): void {
                     // Send next verbal question
                     const nextVerbalQ =
                       technicalState.verbalQuestions[technicalState.currentVerbalIndex];
+                    if (!nextVerbalQ) {
+                      throw new Error(
+                        `Missing verbal question at index ${technicalState.currentVerbalIndex}`
+                      );
+                    }
                     send(ws, {
                       type: "verbal_question",
                       questionIndex: technicalState.currentVerbalIndex,
@@ -740,7 +754,7 @@ function handleConnection(ws: WebSocket): void {
             type: "technical_problem",
             problemIndex: 0,
             totalProblems: problems.length,
-            problem: problems[0],
+            problem: problems[0]!,
           });
 
           send(ws, {
@@ -755,7 +769,7 @@ function handleConnection(ws: WebSocket): void {
           if (techChat) {
             const greeting = await geminiService.processText(
               techChat,
-              `Introduce yourself briefly and present Problem 1: "${problems[0].title}". Tell the candidate they can see the problem description and starter code on their screen. Ask if they have any clarifying questions before they start coding.`
+              `Introduce yourself briefly and present Problem 1: "${problems[0]!.title}". Tell the candidate they can see the problem description and starter code on their screen. Ask if they have any clarifying questions before they start coding.`
             );
 
             const parsed = technicalInterviewService.parseResponse(greeting);
@@ -828,7 +842,7 @@ function handleConnection(ws: WebSocket): void {
             type: "job_fit_progress",
             currentQuestion: 1,
             totalQuestions: jfQuestions.length,
-            category: jfQuestions[0].category,
+            category: jfQuestions[0]!.category,
           });
 
           // Have the AI introduce itself and ask the first question
@@ -840,7 +854,7 @@ function handleConnection(ws: WebSocket): void {
             );
 
             const parsed = jobFitInterviewService.parseResponse(greeting);
-            jfState.pendingQuestion = parsed.extractedQuestion || jfQuestions[0].question;
+            jfState.pendingQuestion = parsed.extractedQuestion || jfQuestions[0]!.question;
 
             send(ws, { type: "response_text", text: parsed.cleanedText });
 
