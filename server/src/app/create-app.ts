@@ -3,6 +3,8 @@ import cors from "cors";
 import helmet from "helmet";
 import morgan from "morgan";
 import passport from "passport";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { sessionMiddleware } from "./config/auth.js";
 import { buildApiRouter } from "./routes.js";
 import { errorMiddleware } from "./middleware/error.middleware.js";
@@ -17,6 +19,8 @@ import { UploadsRepository } from "../features/uploads/uploads.repository.js";
 
 export const createApp = () => {
   const app = express();
+  const __filename = fileURLToPath(import.meta.url);
+  const __dirname = path.dirname(__filename);
 
   const usersRepository = new UsersRepository();
   const uploadsRepository = new UploadsRepository();
@@ -38,6 +42,7 @@ export const createApp = () => {
   setupSwagger(app);
 
   app.use("/api/v1", buildApiRouter({ authService, usersService, aiService }));
+  app.use("/uploads", express.static(path.resolve(__dirname, "../../uploads")));
   app.use(errorMiddleware);
 
   return app;
