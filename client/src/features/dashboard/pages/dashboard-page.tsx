@@ -49,6 +49,11 @@ export function DashboardPage() {
     navigate(`${APP_ROUTES.roadmap}?roadmap=${roadmapType}`)
   }
 
+  const handleStartMockInterview = (opportunity: JobOpportunity) => {
+    setScreeningOpportunity(null)
+    navigate(`${APP_ROUTES.mockInterview}?role=${encodeURIComponent(opportunity.title)}`)
+  }
+
   return (
     <div className="min-h-screen bg-[linear-gradient(180deg,#f8fbff_0%,#eef4ff_45%,#f7faff_100%)]">
       <AuthenticatedNavbar />
@@ -249,7 +254,9 @@ export function DashboardPage() {
                 <Route data-icon="inline-end" />
               </Button>
               {screening.passed ? (
-                <Button>Start Mock Interview</Button>
+                <Button onClick={() => handleStartMockInterview(screeningOpportunity)}>
+                  Start Mock Interview
+                </Button>
               ) : null}
             </div>
           ) : undefined
