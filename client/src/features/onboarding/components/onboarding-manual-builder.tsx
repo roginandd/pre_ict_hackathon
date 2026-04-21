@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react'
 import { ArrowRight, ClipboardPaste } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -11,7 +12,10 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import { Dialog } from '@/components/ui/dialog'
+import { LoadingState } from '@/components/ui/loading-state'
 import { Textarea } from '@/components/ui/textarea'
+import { useAuth } from '@/features/auth/auth-context'
 import { OnboardingManualPreview } from '@/features/onboarding/components/onboarding-manual-preview'
 import {
   getManualCompletionScore,
@@ -19,14 +23,48 @@ import {
   manualSteps,
   type ManualFormData,
 } from '@/features/onboarding/lib/onboarding-manual-content'
+import { apiClient, getApiErrorMessage } from '@/lib/axios'
 import { APP_ROUTES } from '@/lib/constants'
 
 export function OnboardingManualBuilder() {
+  const { isAuthenticated, refreshUser } = useAuth()
   const navigate = useNavigate()
   const [formData, setFormData] = useState<ManualFormData>(initialManualFormData)
+  const [error, setError] = useState<string | null>(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isSuccessOpen, setIsSuccessOpen] = useState(false)
 
   const currentStep = manualSteps[0]
   const completionScore = useMemo(() => getManualCompletionScore(formData), [formData])
+
+  const handleSubmit = async () => {
+    if (!formData.resumeText.trim()) {
+      setError('Paste your resume text before continuing.')
+      return
+    }
+
+    setIsSubmitting(true)
+    setError(null)
+
+    try {
+      const form = new FormData()
+      form.append('resumeText', formData.resumeText.trim())
+      form.append('useAiCertNormalization', 'true')
+
+      await apiClient.post('/users/me/applicant-profile/manual', form, {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+        },
+      })
+
+      await refreshUser()
+      setIsSuccessOpen(true)
+    } catch (submitError) {
+      setError(getApiErrorMessage(submitError))
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
 
   return (
     <div className="mx-auto grid w-full max-w-7xl gap-8 lg:grid-cols-[minmax(0,1.15fr)_32rem] lg:items-start">
@@ -71,6 +109,16 @@ export function OnboardingManualBuilder() {
           </CardHeader>
 
           <CardContent className="space-y-6 px-6 pb-8 md:px-8 md:pb-10">
+            {!isAuthenticated ? (
+              <Alert variant="destructive">
+                <AlertTitle>Sign in first</AlertTitle>
+                <AlertDescription>
+                  Manual onboarding writes to protected backend profile state. Authenticate before
+                  submitting resume text.
+                </AlertDescription>
+              </Alert>
+            ) : null}
+
             <div className="rounded-[1.6rem] border border-blue-100 bg-blue-50/60 p-4 text-sm leading-7 text-slate-600">
               Copy the text from your existing resume and paste it here. No section-by-section
               typing is required.
@@ -108,19 +156,43 @@ export function OnboardingManualBuilder() {
 
               <Button
                 className="rounded-xl px-6"
-                disabled={!formData.resumeText.trim()}
-                onClick={() => navigate(APP_ROUTES.dashboard)}
+                disabled={!formData.resumeText.trim() || isSubmitting || !isAuthenticated}
+                onClick={() => void handleSubmit()}
                 type="button"
               >
-                Continue to home
+                {isSubmitting ? 'Saving profile…' : 'Continue to home'}
                 <ArrowRight data-icon="inline-end" />
               </Button>
             </div>
+
+            {isSubmitting ? (
+              <LoadingState className="justify-start" label="Submitting profile to the backend" />
+            ) : null}
+
+            {error ? (
+              <Alert variant="destructive">
+                <AlertTitle>Could not save profile</AlertTitle>
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            ) : null}
           </CardContent>
         </Card>
       </div>
 
       <OnboardingManualPreview data={formData} />
+
+      <Dialog
+        description="Your applicant profile was created from the pasted resume text."
+        footer={<Button onClick={() => navigate(APP_ROUTES.dashboard)}>Open dashboard</Button>}
+        onClose={() => setIsSuccessOpen(false)}
+        open={isSuccessOpen}
+        title="Profile saved"
+      >
+        <p className="text-sm leading-7 text-slate-600">
+          The frontend sent your resume text to `/users/me/applicant-profile/manual` and refreshed
+          the authenticated user state.
+        </p>
+      </Dialog>
     </div>
   )
 }

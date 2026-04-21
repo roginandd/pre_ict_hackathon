@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { AuthService } from "./auth.service.js";
 import { SessionIdentity } from "./auth.types.js";
 import { logoutSchema } from "./auth.schema.js";
+import { config } from "../../config/env.js";
 
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
@@ -10,6 +11,14 @@ export class AuthController {
     const identity = req.user as SessionIdentity | undefined;
     const user = await this.authService.getCurrentUser(identity);
     const accessToken = identity ? this.authService.createAccessToken(identity) : null;
+
+    if (accessToken) {
+      const redirectUrl = new URL("/login", config.clientUrl);
+      redirectUrl.searchParams.set("accessToken", accessToken);
+
+      res.redirect(302, redirectUrl.toString());
+      return;
+    }
 
     res.status(200).json({
       data: user,

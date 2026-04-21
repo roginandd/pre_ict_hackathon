@@ -23,6 +23,8 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { LoadingState } from '@/components/ui/loading-state'
+import { useAuth } from '@/features/auth/auth-context'
 import { APP_ROUTES } from '@/lib/constants'
 import { cn } from '@/lib/utils'
 
@@ -90,6 +92,7 @@ function getInterviewAnalysisRoute(role: string) {
 }
 
 export function MockInterviewPage() {
+  const { isAuthenticated, isReady } = useAuth()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const role = searchParams.get('role') ?? 'Technical Support Engineer'
@@ -114,6 +117,16 @@ export function MockInterviewPage() {
   )
 
   useEffect(() => {
+    if (!isReady) {
+      return
+    }
+
+    if (!isAuthenticated) {
+      navigate(APP_ROUTES.login, { replace: true })
+    }
+  }, [isAuthenticated, isReady, navigate])
+
+  useEffect(() => {
     const timer = window.setInterval(() => {
       setSecondsElapsed((current) => current + 1)
     }, 1000)
@@ -122,6 +135,10 @@ export function MockInterviewPage() {
   }, [])
 
   useEffect(() => {
+    if (!isReady || !isAuthenticated) {
+      return
+    }
+
     let active = true
 
     async function startCamera() {
@@ -152,7 +169,7 @@ export function MockInterviewPage() {
       streamRef.current?.getTracks().forEach((track) => track.stop())
       streamRef.current = null
     }
-  }, [])
+  }, [isAuthenticated, isReady])
 
   useEffect(() => {
     const stream = streamRef.current
@@ -237,6 +254,10 @@ export function MockInterviewPage() {
   const handleLanguageChange = (language: TechnicalLanguage) => {
     setSelectedLanguage(language)
     setCode(starterCodeByLanguage[language])
+  }
+
+  if (!isReady) {
+    return <LoadingState className="page-loader" label="Loading interview workspace" />
   }
 
   return (

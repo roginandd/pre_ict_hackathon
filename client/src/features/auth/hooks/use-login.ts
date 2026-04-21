@@ -1,26 +1,18 @@
-import { useState } from 'react'
+import { useAuth } from '@/features/auth/auth-context'
 import { authService } from '@/services/auth-service'
-import type { AsyncStatus, Nullable } from '@/types/common'
 
 export function useLogin() {
-  const [status, setStatus] = useState<AsyncStatus>('idle')
-  const [error, setError] = useState<Nullable<string>>(null)
+  const { clearError, error, isLoading } = useAuth()
 
   const startLogin = () => {
-    setStatus('loading')
-    setError(null)
+    clearError()
 
-    try {
-      authService.login()
-    } catch {
-      setStatus('error')
-      setError('Google sign-in could not be started. Check your API URL and backend auth server.')
-    }
+    authService.login()
   }
 
   return {
     error,
-    status,
+    status: isLoading ? 'loading' : 'idle',
     startLogin,
   }
 }

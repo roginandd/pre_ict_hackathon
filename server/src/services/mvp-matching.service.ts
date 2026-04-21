@@ -728,14 +728,36 @@ export const getJobMatchesForUser = async (query: MatchQuery) => {
 
     const matchScore = skillCoveragePercent;
 
+    const requiredSkills = [...technical.map((item: any) => item.name), ...soft];
+    const matchReason =
+      matchedTechnical.length || matchedSoft.length
+        ? `Matched ${[...matchedTechnical, ...matchedSoft].slice(0, 3).join(", ")}${
+            matchedTechnical.length + matchedSoft.length > 3 ? ", and more" : ""
+          }.`
+        : "Recommended from your profile even though direct skill overlap is still limited.";
+
     return {
+      id: job.id,
       jobPostingId: job.id,
       title: job.title,
       companyName: job.companyName,
-      requiredSkills: [...technical.map((item: any) => item.name), ...soft],
+      description: job.description,
+      roleLevel: job.roleLevel,
+      industry: job.industry,
+      location: job.location,
+      jobType: job.jobType,
+      workMode: job.workMode,
+      salaryMin: job.salaryMin,
+      salaryMax: job.salaryMax,
+      salaryCurrency: job.salaryCurrency,
+      responsibilities: job.responsibilities ?? [],
+      requirements: job.requirements ?? [],
+      createdAt: job.createdAt,
+      requiredSkills,
       matchedSkills: [...matchedTechnical, ...matchedSoft],
       missingSkills: [...missingTechnical, ...missingSoft],
       matchScore,
+      matchReason,
       scoreBreakdown: {
         skills: skillCoveragePercent
       },

@@ -3,9 +3,10 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 
 import { Button } from '@/components/ui/button'
+import { Dialog } from '@/components/ui/dialog'
 import { APP_ROUTES } from '@/lib/constants'
 import { cn } from '@/lib/utils'
-import { authService } from '@/services/auth-service'
+import { useAuth } from '@/features/auth/auth-context'
 
 const navItems = [
   { label: 'Jobs', to: APP_ROUTES.dashboard },
@@ -13,8 +14,10 @@ const navItems = [
 ] as const
 
 export function AuthenticatedNavbar() {
+  const { logout, user } = useAuth()
   const [isMenuOpen, setIsMenuOpen] = useState(false)
   const [isLoggingOut, setIsLoggingOut] = useState(false)
+  const [isLogoutDialogOpen, setIsLogoutDialogOpen] = useState(false)
   const location = useLocation()
   const menuRef = useRef<HTMLDivElement>(null)
   const navigate = useNavigate()
@@ -57,14 +60,12 @@ export function AuthenticatedNavbar() {
   }
 
   const handleLogout = async () => {
-    setIsMenuOpen(false)
     setIsLoggingOut(true)
 
     try {
-      await authService.logout()
-    } catch {
-      // Continue navigation even when backend session is already invalid.
+      await logout()
     } finally {
+      setIsLogoutDialogOpen(false)
       navigate(APP_ROUTES.login, { replace: true })
       setIsLoggingOut(false)
     }
@@ -77,7 +78,12 @@ export function AuthenticatedNavbar() {
           <span className="flex size-9 items-center justify-center rounded-xl border border-primary/12 bg-primary/8 text-primary">
             <Sparkles className="size-4" />
           </span>
-          <span className="text-2xl font-semibold tracking-tight">InterviewAI</span>
+          <div className="flex flex-col gap-0.5">
+            <span className="text-2xl font-semibold tracking-tight">InterviewAI</span>
+            <span className="text-xs text-slate-500">
+              {user?.displayName || user?.email || 'Authenticated session'}
+            </span>
+          </div>
         </Link>
 
         <nav aria-label="Authenticated navigation" className="flex items-center gap-3">
@@ -132,7 +138,8 @@ export function AuthenticatedNavbar() {
                 className="flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium text-rose-600 transition-colors hover:bg-rose-50 hover:text-rose-700 disabled:cursor-not-allowed disabled:opacity-70"
                 disabled={isLoggingOut}
                 onClick={() => {
-                  void handleLogout()
+                  setIsMenuOpen(false)
+                  setIsLogoutDialogOpen(true)
                 }}
                 role="menuitem"
                 type="button"
@@ -144,6 +151,27 @@ export function AuthenticatedNavbar() {
           ) : null}
         </div>
       </div>
+
+      <Dialog
+        description="This clears the current frontend token and ends the backend session."
+        footer={
+          <>
+            <Button onClick={() => setIsLogoutDialogOpen(false)} variant="outline">
+              Cancel
+            </Button>
+            <Button disabled={isLoggingOut} onClick={() => void handleLogout()}>
+              {isLoggingOut ? 'Logging out…' : 'Logout'}
+            </Button>
+          </>
+        }
+        onClose={() => setIsLogoutDialogOpen(false)}
+        open={isLogoutDialogOpen}
+        title="Logout?"
+      >
+        <p className="text-sm leading-7 text-slate-600">
+          You will need to authenticate again before calling protected backend routes.
+        </p>
+      </Dialog>
     </header>
   )
 }

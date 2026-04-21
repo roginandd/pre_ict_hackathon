@@ -8,10 +8,11 @@
 import { db } from "../config/firebase.js";
 import { logger } from "../utils/logger.js";
 import { ApiError } from "../utils/ApiError.js";
-import { InMemorySessionService, Runner } from "@google/adk";
+import { adkRuntime } from "../app/config/adk.js";
 import {
   applicationEvaluatorAgent,
   ApplicationEvaluationOutputSchema,
+  APPLICATION_EVALUATOR_INSTRUCTION,
 } from "../agents/application-evaluator.js";
 import { resumeService } from "./resume.service.js";
 import { authService } from "./auth.service.js";
@@ -581,63 +582,57 @@ ${otherJobs || "No other jobs available."}
 
 Evaluate this candidate's resume against the target job posting. Provide a score, strengths, weaknesses, suggestions, focus areas, and recommend 2-3 alternative jobs from the list above.`;
 
-  const sessionService = new InMemorySessionService();
-  const session = await sessionService.createSession({
-    appName: "ccs_days_app_evaluation",
-    userId,
-  });
+  logger.info(`Running AI evaluation for user ${userId} and job ${jobPostingId}`);
 
-  const runner = new Runner({
-    agent: applicationEvaluatorAgent,
-    appName: "ccs_days_app_evaluation",
-    sessionService,
-  });
+  try {
+    const evaluation = await adkRuntime.runWithTemporaryAgent<AgentEvaluation>({
+      agentName: "application_evaluator",
+      userId,
+      systemInstruction: APPLICATION_EVALUATOR_INSTRUCTION,
+      prompt,
+      responseSchema: {
+        type: "OBJECT",
+        properties: {
+          overallScore: { type: "INTEGER", description: "Overall resume-job fit score (0-100)" },
+          fitSummary: { type: "STRING", description: "A concise 2-3 sentence summary" },
+          strengths: { type: "ARRAY", items: { type: "STRING" } },
+          weaknesses: { type: "ARRAY", items: { type: "STRING" } },
+          suggestions: { type: "ARRAY", items: { type: "STRING" } },
+          focusAreas: { type: "ARRAY", items: { type: "STRING" } },
+          recommendedJobs: {
+            type: "ARRAY",
+            items: {
+              type: "OBJECT",
+              properties: {
+                jobId: { type: "STRING" },
+                title: { type: "STRING" },
+                company: { type: "STRING" },
+                reason: { type: "STRING" },
+              },
+              required: ["jobId", "title", "company", "reason"],
+            },
+          },
+        },
+        required: [
+          "overallScore",
+          "fitSummary",
+          "strengths",
+          "weaknesses",
+          "suggestions",
+          "focusAreas",
+          "recommendedJobs",
+        ],
+      },
+    });
 
-  let stateOutput: unknown = null;
-  let responseText = "";
-
-  const run = runner.runAsync({
-    userId,
-    sessionId: session.id,
-    newMessage: {
-      role: "user",
-      parts: [{ text: prompt }],
-    },
-  });
-
-  for await (const event of run) {
-    if (event.author === "user") continue;
-
-    if (event.actions?.stateDelta?.evaluation_output) {
-      stateOutput = event.actions.stateDelta.evaluation_output;
-    }
-
-    if (event.content?.parts) {
-      for (const part of event.content.parts) {
-        if (part.text) responseText += part.text;
-      }
-    }
+    logger.success(
+      `Application evaluation complete for user ${userId}: score ${evaluation.overallScore}/100`
+    );
+    return evaluation;
+  } catch (error) {
+    logger.error("Evaluation agent failed", error);
+    throw ApiError.internal("Failed to evaluate application. Please try again later.");
   }
-
-  let rawParsed: unknown;
-
-  if (stateOutput) {
-    rawParsed = typeof stateOutput === "string" ? JSON.parse(stateOutput) : stateOutput;
-  } else if (responseText) {
-    let cleanJson = responseText.trim();
-    if (cleanJson.startsWith("```")) {
-      cleanJson = cleanJson.replace(/^```(?:json)?\s*\n?/, "").replace(/\n?\s*```$/, "");
-    }
-    rawParsed = JSON.parse(cleanJson);
-  } else {
-    throw new Error("Evaluation agent returned no usable response");
-  }
-
-  const validated = ApplicationEvaluationOutputSchema.parse(rawParsed);
-  logger.success(
-    `Application evaluation complete for user ${userId}: score ${validated.overallScore}/100`
-  );
-  return validated;
 };
 
 export const applicationService = {

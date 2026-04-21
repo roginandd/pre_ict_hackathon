@@ -12,6 +12,12 @@ export const APP_ROUTES = {
   roadmap: '/roadmap',
 } as const
 
+export const STORAGE_KEYS = {
+  accessToken: 'pre-ict/access-token',
+  finalDecisionDraft: 'pre-ict/final-decision-draft',
+  startedInterviews: 'pre-ict/started-interviews',
+} as const
+
 export const PRIMARY_NAVIGATION: NavigationItem[] = [
   { href: APP_ROUTES.login, label: 'Login' },
 ]

@@ -77,6 +77,12 @@ export interface SessionEndedMessage {
   type: "session_ended";
 }
 
+/** Sent to show what the backend transcribed from the user's audio */
+export interface UserTranscriptMessage {
+  type: "user_transcript";
+  transcript: string;
+}
+
 /** Sent when an interview session starts. Includes job info. */
 export interface InterviewStartedMessage {
   type: "interview_started";
