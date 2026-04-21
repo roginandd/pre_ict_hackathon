@@ -1,7 +1,7 @@
-import { useState } from 'react'
-import { ArrowRight, Sparkles } from 'lucide-react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Sparkles } from 'lucide-react'
+import { Link } from 'react-router-dom'
 
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import {
   Card,
@@ -10,26 +10,16 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
+import { LoadingState } from '@/components/ui/loading-state'
 import { Separator } from '@/components/ui/separator'
 import { APP_ROUTES } from '@/lib/constants'
-import type { Nullable } from '@/types/common'
 import { useLogin } from '../hooks/use-login'
 
 export function LoginForm() {
   const { error, status, startLogin } = useLogin()
-  const navigate = useNavigate()
-  const [formMessage, setFormMessage] = useState<Nullable<string>>(null)
   const isLoading = status === 'loading'
-  const feedbackMessage = error ?? formMessage
-
-  const handleLoginClick = () => {
-    setFormMessage(null)
-    navigate(APP_ROUTES.onboard)
-  }
 
   const handleGoogleLogin = () => {
-    setFormMessage(null)
     startLogin()
   }
 
@@ -50,49 +40,19 @@ export function LoginForm() {
       </CardHeader>
 
       <CardContent className="px-8 pb-8 md:px-10 md:pb-10">
-        <form className="flex flex-col gap-6">
-          <div className="flex flex-col gap-2">
-            <label className="px-1 text-sm font-medium text-slate-800" htmlFor="email">
-              Email Address
-            </label>
-            <Input
-              autoComplete="email"
-              className="h-14 rounded-xl px-5 text-base shadow-none"
-              id="email"
-              placeholder="name@company.com"
-              type="email"
-            />
+        <div className="flex flex-col gap-6">
+          <div className="rounded-2xl border border-blue-100 bg-blue-50/70 p-4 text-sm leading-7 text-slate-600">
+            Sign in with Google to reuse the backend session and bearer token flow. After consent,
+            you’ll return here and continue directly into onboarding or your dashboard.
           </div>
 
-          <div className="flex flex-col gap-2">
-            <div className="flex items-center justify-between gap-4 px-1">
-              <label className="text-sm font-medium text-slate-800" htmlFor="password">
-                Password
-              </label>
-              <Link className="text-sm font-medium text-primary transition-colors hover:text-slate-950" to="/">
-                Forgot Password?
-              </Link>
-            </div>
-            <Input
-              autoComplete="current-password"
-              className="h-14 rounded-xl px-5 text-base shadow-none"
-              id="password"
-              placeholder="••••••••"
-              type="password"
-            />
-          </div>
-
-          <Button className="h-14 w-full rounded-xl text-base font-semibold shadow-[0_24px_50px_-30px_rgba(37,99,235,0.8)]" onClick={handleLoginClick} size="lg" type="button">
-            Login
-            <ArrowRight data-icon="inline-end" />
-          </Button>
-
-          {feedbackMessage ? (
-            <p aria-live="polite" className="text-center text-sm text-rose-600">
-              {feedbackMessage}
-            </p>
+          {error ? (
+            <Alert variant="destructive">
+              <AlertTitle>Sign-in failed</AlertTitle>
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
           ) : null}
-        </form>
+        </div>
 
         <div className="my-8 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-4">
           <Separator className="w-auto min-w-0 bg-slate-200" />
@@ -111,16 +71,16 @@ export function LoginForm() {
             variant="outline"
           >
             <GoogleMark />
-            {isLoading ? 'Redirecting...' : 'Google'}
+            {isLoading ? 'Redirecting…' : 'Continue with Google'}
           </Button>
-
-          
         </div>
 
+        {isLoading ? <LoadingState className="mt-6 justify-center" label="Redirecting to Google" /> : null}
+
         <p className="mt-10 text-center text-sm text-slate-500">
-          Don&apos;t have an account?{' '}
-          <Link className="font-semibold text-primary transition-colors hover:text-slate-950" to={APP_ROUTES.login}>
-            Sign up
+          Need to finish your profile first?{' '}
+          <Link className="font-semibold text-primary transition-colors hover:text-slate-950" to={APP_ROUTES.onboard}>
+            Open onboarding
           </Link>
         </p>
       </CardContent>

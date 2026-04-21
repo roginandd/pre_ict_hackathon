@@ -106,6 +106,10 @@ button {
   color: var(--text-muted);
 }
 
+.page-loader {
+  min-height: 40vh;
+}
+
 .app-shell {
   min-height: 100vh;
   padding: 32px 20px 48px;
@@ -489,7 +493,8 @@ button {
 }
 
 .dialog__panel {
-  width: min(100%, 480px);
+  width: min(100%, 880px);
+  max-width: calc(100vw - 40px);
   max-height: calc(100vh - 40px);
   display: flex;
   flex-direction: column;

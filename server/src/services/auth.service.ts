@@ -20,6 +20,28 @@ import { randomUUID } from "crypto";
 
 const USERS_COLLECTION = "users";
 
+const normalizeDate = (value: unknown): Date => {
+  if (value instanceof Date) {
+    return value;
+  }
+
+  if (typeof value === "object" && value !== null && "toDate" in value) {
+    const toDate = (value as { toDate?: () => Date }).toDate;
+    if (typeof toDate === "function") {
+      return toDate.call(value);
+    }
+  }
+
+  if (typeof value === "string" || typeof value === "number") {
+    const parsed = new Date(value);
+    if (!Number.isNaN(parsed.getTime())) {
+      return parsed;
+    }
+  }
+
+  return new Date();
+};
+
 /**
  * Finds an existing user or creates a new one upon first Google login.
  * The Firestore document ID is the Firebase Auth UID.
@@ -51,8 +73,8 @@ export const findOrCreateUser = async (
       socialLinks: data.socialLinks || {},
       savedJobIds: data.savedJobIds || [],
       resumeData: data.resumeData || undefined,
-      createdAt: data.createdAt?.toDate() || new Date(),
-      updatedAt: data.updatedAt?.toDate() || new Date(),
+      createdAt: normalizeDate(data.createdAt),
+      updatedAt: normalizeDate(data.updatedAt),
     };
     logger.info(`Returning user logged in: ${email}`);
     return { user, isNewUser: false };
@@ -161,7 +183,7 @@ export const addWorkExperience = async (uid: string, dto: AddExperienceDto): Pro
     socialLinks: data.socialLinks || {},
     savedJobIds: data.savedJobIds || [],
     resumeData: data.resumeData || undefined,
-    createdAt: data.createdAt?.toDate() || new Date(),
+    createdAt: normalizeDate(data.createdAt),
     updatedAt: new Date(),
   };
 };
@@ -197,7 +219,7 @@ export const updateUserSkills = async (uid: string, skills: string[]): Promise<U
     socialLinks: data.socialLinks || {},
     savedJobIds: data.savedJobIds || [],
     resumeData: data.resumeData || undefined,
-    createdAt: data.createdAt?.toDate() || new Date(),
+    createdAt: normalizeDate(data.createdAt),
     updatedAt: now,
   };
 };
@@ -274,8 +296,8 @@ export const getUserById = async (uid: string): Promise<User | null> => {
     socialLinks: data.socialLinks || {},
     savedJobIds: data.savedJobIds || [],
     resumeData: data.resumeData || undefined,
-    createdAt: data.createdAt?.toDate() || new Date(),
-    updatedAt: data.updatedAt?.toDate() || new Date(),
+    createdAt: normalizeDate(data.createdAt),
+    updatedAt: normalizeDate(data.updatedAt),
   };
 };
 
@@ -306,7 +328,7 @@ export const updateEducation = async (uid: string, education: EducationEntry[]):
     projects: data.projects || [],
     socialLinks: data.socialLinks || {},
     savedJobIds: data.savedJobIds || [],
-    createdAt: data.createdAt?.toDate() || new Date(),
+    createdAt: normalizeDate(data.createdAt),
     updatedAt: now,
   };
 };
@@ -338,7 +360,7 @@ export const updateSocialLinks = async (uid: string, socialLinks: SocialLinks): 
     projects: data.projects || [],
     socialLinks,
     savedJobIds: data.savedJobIds || [],
-    createdAt: data.createdAt?.toDate() || new Date(),
+    createdAt: normalizeDate(data.createdAt),
     updatedAt: now,
   };
 };
@@ -390,7 +412,7 @@ export const updateProjects = async (uid: string, projects: Project[]): Promise<
     socialLinks: data.socialLinks || {},
     savedJobIds: data.savedJobIds || [],
     resumeData: data.resumeData || undefined,
-    createdAt: data.createdAt?.toDate() || new Date(),
+    createdAt: normalizeDate(data.createdAt),
     updatedAt: now,
   };
 };
@@ -460,7 +482,7 @@ export const addProject = async (uid: string, dto: AddProjectDto): Promise<User>
     socialLinks: data.socialLinks || {},
     savedJobIds: data.savedJobIds || [],
     resumeData: data.resumeData || undefined,
-    createdAt: data.createdAt?.toDate() || new Date(),
+    createdAt: normalizeDate(data.createdAt),
     updatedAt: new Date(),
   };
 };
@@ -524,7 +546,7 @@ export const updateProject = async (
     socialLinks: data.socialLinks || {},
     savedJobIds: data.savedJobIds || [],
     resumeData: data.resumeData || undefined,
-    createdAt: data.createdAt?.toDate() || new Date(),
+    createdAt: normalizeDate(data.createdAt),
     updatedAt: new Date(),
   };
 };
@@ -578,7 +600,7 @@ export const deleteProject = async (uid: string, projectId: string): Promise<Use
     socialLinks: data.socialLinks || {},
     savedJobIds: data.savedJobIds || [],
     resumeData: data.resumeData || undefined,
-    createdAt: data.createdAt?.toDate() || new Date(),
+    createdAt: normalizeDate(data.createdAt),
     updatedAt: new Date(),
   };
 };

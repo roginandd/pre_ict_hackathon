@@ -1,776 +1,676 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import Editor from '@monaco-editor/react'
-import { isAxiosError } from 'axios'
 import {
   Bot,
-  Camera,
-  Captions,
-  Clock3,
-  Code2,
-  Lightbulb,
+  BriefcaseBusiness,
   Mic,
   MicOff,
-  PhoneOff,
-  Play,
-  RotateCcw,
-  Settings,
-  Share2,
+  RefreshCcw,
+  Send,
   Sparkles,
-  Video,
-  VideoOff,
+  SquareTerminal,
 } from 'lucide-react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 
+import { AuthenticatedNavbar } from '@/components/shared/authenticated-navbar'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { APP_ROUTES } from '@/lib/constants'
-import { apiClient } from '@/lib/axios'
-import { cn } from '@/lib/utils'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Dialog } from '@/components/ui/dialog'
+import { LoadingState } from '@/components/ui/loading-state'
+import { Textarea } from '@/components/ui/textarea'
+import { useAuth } from '@/features/auth/auth-context'
+import { apiClient, extractApiData, getApiErrorMessage } from '@/lib/axios'
+import { STORAGE_KEYS, APP_ROUTES } from '@/lib/constants'
+import { env } from '@/lib/env'
 
-type InterviewPhase = 'introduction' | 'technical'
+type InterviewMode = 'intro' | 'technical' | 'jobFit'
 
-interface CodeExecutionResult {
-  error: string
-  exit_code?: number | null
-  memory?: string
-  output: string
-  signal?: number | null
-  status: 'success' | 'error'
-  time?: string
-  total?: string
+interface JobPostingSummary {
+  id: string
+  companyName: string
+  title: string
+  roleLevel: string
+  industry: string
 }
 
-const introPrompts = [
-  "Hello! It's great to meet you. Thank you for joining this introductory session. To start, could you tell me a little bit about yourself and your background?",
-  'Walk me through the experience on your resume that best prepared you for this role.',
-  'What made you interested in this position, and why now?',
-]
+interface ApplicationRecord {
+  id: string
+  jobPostingId: string
+  status: string
+}
 
-const technicalPrompt =
-  'Let’s move into the technical phase. Please solve Two Sum, explain your approach out loud, and tell me the time and space complexity before you hit Run Code.'
+type StartedInterviewMap = Record<string, string>
 
-const starterCode = `/**
- * @param {number[]} nums
- * @param {number} target
- * @return {number[]}
- */
-var twoSum = function(nums, target) {
-  const map = new Map()
+interface FinalEvaluation {
+  scores: Record<string, number>
+  hiringRecommendation: string
+  overallStrengths: string[]
+  overallImprovements: string[]
+  advice: string
+  summary: string
+}
 
-  for (let i = 0; i < nums.length; i++) {
-    const complement = target - nums[i]
+interface FinalDecisionResult {
+  decision: string
+  overallScore: number
+  summary: string
+}
 
-    if (map.has(complement)) {
-      return [map.get(complement), i]
-    }
+interface TranscriptEntry {
+  id: string
+  kind: 'ai' | 'system' | 'user'
+  text: string
+}
 
-    map.set(nums[i], i)
-  }
+interface TechnicalProblem {
+  title: string
+  description: string
+  difficulty: string
+  starterCode: string
+}
 
-  return []
-};`
+const defaultCode = `function solve() {\n  return true\n}`
 
 export function MockInterviewPage() {
+  const { isAuthenticated, isReady } = useAuth()
   const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
-  const role = searchParams.get('role') ?? 'Technical Support Engineer'
-  const initialPhase = searchParams.get('phase') === 'technical' ? 'technical' : 'introduction'
-  const [phase, setPhase] = useState<InterviewPhase>(initialPhase)
-  const videoRef = useRef<HTMLVideoElement>(null)
-  const pipVideoRef = useRef<HTMLVideoElement>(null)
-  const streamRef = useRef<MediaStream | null>(null)
-  const [cameraReady, setCameraReady] = useState(false)
-  const [cameraError, setCameraError] = useState<string | null>(null)
-  const [captionsEnabled, setCaptionsEnabled] = useState(true)
-  const [isMicMuted, setIsMicMuted] = useState(false)
-  const [isSharing, setIsSharing] = useState(false)
-  const [isVideoOff, setIsVideoOff] = useState(false)
-  const [secondsElapsed, setSecondsElapsed] = useState(765)
-  const [code, setCode] = useState(starterCode)
-  const [consoleResult, setConsoleResult] = useState<CodeExecutionResult | null>(null)
-  const [isRunningCode, setIsRunningCode] = useState(false)
+  const wsRef = useRef<WebSocket | null>(null)
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null)
+  const mediaStreamRef = useRef<MediaStream | null>(null)
+  const audioChunksRef = useRef<Blob[]>([])
+  const [jobs, setJobs] = useState<JobPostingSummary[]>([])
+  const [applications, setApplications] = useState<ApplicationRecord[]>([])
+  const [selectedJobId, setSelectedJobId] = useState('')
+  const [selectedApplicationId, setSelectedApplicationId] = useState('')
+  const [connectionStatus, setConnectionStatus] = useState<'idle' | 'connecting' | 'open' | 'closed'>('idle')
+  const [activeMode, setActiveMode] = useState<InterviewMode | null>(null)
+  const [isLoading, setIsLoading] = useState(true)
+  const [isRecording, setIsRecording] = useState(false)
+  const [isSubmittingDecision, setIsSubmittingDecision] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [sessionId, setSessionId] = useState<string | null>(null)
+  const [transcript, setTranscript] = useState<TranscriptEntry[]>([])
+  const [currentProblem, setCurrentProblem] = useState<TechnicalProblem | null>(null)
+  const [code, setCode] = useState(defaultCode)
+  const [phase1Evaluation, setPhase1Evaluation] = useState<FinalEvaluation | null>(null)
+  const [phase2Evaluation, setPhase2Evaluation] = useState<FinalEvaluation | null>(null)
+  const [phase3Evaluation, setPhase3Evaluation] = useState<FinalEvaluation | null>(null)
+  const [finalDecision, setFinalDecision] = useState<FinalDecisionResult | null>(null)
+  const [startedInterviews, setStartedInterviews] = useState<StartedInterviewMap>({})
+
+  const selectedJob = useMemo(
+    () => jobs.find((job) => job.id === selectedJobId) ?? null,
+    [jobs, selectedJobId],
+  )
+  const interviewAlreadyStarted = Boolean(selectedApplicationId && startedInterviews[selectedApplicationId])
 
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      setSecondsElapsed((current) => current + 1)
-    }, 1000)
+    if (!isReady) {
+      return
+    }
 
-    return () => window.clearInterval(timer)
-  }, [])
+    if (!isAuthenticated) {
+      navigate(APP_ROUTES.login, { replace: true })
+      return
+    }
+
+    void loadInterviewData()
+  }, [isAuthenticated, isReady, navigate])
 
   useEffect(() => {
-    let active = true
-
-    async function startCamera() {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: true,
-          video: { facingMode: 'user' },
-        })
-
-        if (!active) {
-          stream.getTracks().forEach((track) => track.stop())
-          return
-        }
-
-        streamRef.current = stream
-        setCameraReady(true)
-        setCameraError(null)
-      } catch {
-        setCameraReady(false)
-        setCameraError('Camera access is unavailable. Check browser permissions and try again.')
+    try {
+      const saved = window.localStorage.getItem(STORAGE_KEYS.startedInterviews)
+      if (saved) {
+        setStartedInterviews(JSON.parse(saved) as StartedInterviewMap)
       }
-    }
-
-    void startCamera()
-
-    return () => {
-      active = false
-      streamRef.current?.getTracks().forEach((track) => track.stop())
-      streamRef.current = null
+    } catch {
+      window.localStorage.removeItem(STORAGE_KEYS.startedInterviews)
     }
   }, [])
 
   useEffect(() => {
-    const stream = streamRef.current
-    if (!stream) {
+    const saved = window.localStorage.getItem(STORAGE_KEYS.finalDecisionDraft)
+    if (!saved) {
       return
     }
 
-    stream.getVideoTracks().forEach((track) => {
-      track.enabled = !isVideoOff
-    })
+    try {
+      const parsed = JSON.parse(saved) as {
+        jobPostingId?: string
+        phase1Evaluation?: FinalEvaluation
+        phase2Evaluation?: FinalEvaluation
+        phase3Evaluation?: FinalEvaluation
+      }
 
-    stream.getAudioTracks().forEach((track) => {
-      track.enabled = !isMicMuted
-    })
-  }, [isMicMuted, isVideoOff])
+      if (parsed.jobPostingId) {
+        setSelectedJobId(parsed.jobPostingId)
+      }
+      setPhase1Evaluation(parsed.phase1Evaluation ?? null)
+      setPhase2Evaluation(parsed.phase2Evaluation ?? null)
+      setPhase3Evaluation(parsed.phase3Evaluation ?? null)
+    } catch {
+      window.localStorage.removeItem(STORAGE_KEYS.finalDecisionDraft)
+    }
+  }, [])
 
   useEffect(() => {
-    const stream = streamRef.current
-    const elements = [videoRef.current, pipVideoRef.current]
+    window.localStorage.setItem(
+      STORAGE_KEYS.finalDecisionDraft,
+      JSON.stringify({
+        jobPostingId: selectedJobId,
+        phase1Evaluation,
+        phase2Evaluation,
+        phase3Evaluation,
+      }),
+    )
+  }, [phase1Evaluation, phase2Evaluation, phase3Evaluation, selectedJobId])
 
-    if (!stream || cameraError) {
+  useEffect(() => {
+    if (!selectedJobId) {
+      setSelectedApplicationId('')
       return
     }
 
-    elements.forEach((element) => {
-      if (!element) {
+    const matchingApplication = applications.find((item) => item.jobPostingId === selectedJobId)
+    if (matchingApplication) {
+      setSelectedApplicationId(matchingApplication.id)
+    } else {
+      setSelectedApplicationId('')
+    }
+  }, [applications, selectedJobId])
+
+  useEffect(() => {
+    return () => {
+      wsRef.current?.close()
+      mediaRecorderRef.current?.stop()
+      mediaStreamRef.current?.getTracks().forEach((track) => track.stop())
+    }
+  }, [])
+
+  const loadInterviewData = async () => {
+    setIsLoading(true)
+    setError(null)
+
+    try {
+      const [jobsResponse, applicationsResponse] = await Promise.all([
+        apiClient.get('/voice-chat/job-postings'),
+        apiClient.get('/applications'),
+      ])
+
+      setJobs(extractApiData<JobPostingSummary[]>(jobsResponse.data) ?? [])
+      setApplications(
+        extractApiData<{ applications: ApplicationRecord[] }>(applicationsResponse.data)?.applications ?? [],
+      )
+    } catch (loadError) {
+      setError(getApiErrorMessage(loadError))
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
+  const appendTranscript = (kind: TranscriptEntry['kind'], text: string) => {
+    setTranscript((current) => [...current, { id: `${kind}-${Date.now()}-${current.length}`, kind, text }])
+  }
+
+  const ensureSocket = async () => {
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      return wsRef.current
+    }
+
+    setConnectionStatus('connecting')
+
+    await new Promise<void>((resolve, reject) => {
+      const socket = new WebSocket(env.voiceChatWebSocketUrl)
+      wsRef.current = socket
+
+      socket.onopen = () => {
+        setConnectionStatus('open')
+        appendTranscript('system', 'WebSocket connected to voice-chat backend.')
+        resolve()
+      }
+
+      socket.onerror = () => {
+        setConnectionStatus('closed')
+        reject(new Error('Could not connect to the voice-chat WebSocket.'))
+      }
+
+      socket.onclose = () => {
+        setConnectionStatus('closed')
+      }
+
+      socket.onmessage = (event) => {
+        const message = JSON.parse(event.data) as Record<string, unknown>
+
+        switch (message.type) {
+          case 'session_started':
+            setSessionId(String(message.sessionId))
+            appendTranscript('system', `Session started: ${String(message.sessionId)}`)
+            break
+          case 'processing':
+            appendTranscript('system', 'Backend is processing your latest input.')
+            break
+          case 'response_text':
+            appendTranscript('ai', String(message.text))
+            break
+          case 'technical_problem': {
+            const problem = message.problem as TechnicalProblem
+            setCurrentProblem(problem)
+            setCode(problem.starterCode || defaultCode)
+            appendTranscript('system', `Technical problem received: ${problem.title}`)
+            break
+          }
+          case 'interview_complete':
+            setPhase1Evaluation(message.evaluation as FinalEvaluation)
+            appendTranscript('system', 'Introduction interview evaluation received.')
+            break
+          case 'technical_interview_complete':
+            setPhase2Evaluation(message.evaluation as FinalEvaluation)
+            appendTranscript('system', 'Technical interview evaluation received.')
+            break
+          case 'job_fit_interview_complete':
+            setPhase3Evaluation(message.evaluation as FinalEvaluation)
+            appendTranscript('system', 'Job-fit interview evaluation received.')
+            break
+          case 'error':
+            setError(String(message.message))
+            appendTranscript('system', `Error: ${String(message.message)}`)
+            break
+          default:
+            break
+        }
+      }
+    })
+
+    return wsRef.current
+  }
+
+  const startMode = async (mode: InterviewMode) => {
+    if (!selectedJobId) {
+      setError('Select a job posting first.')
+      return
+    }
+    if (!selectedApplicationId) {
+      setError('Select an application before starting an interview.')
+      return
+    }
+    if (startedInterviews[selectedApplicationId]) {
+      setError('This application already has a started interview. Re-entry is blocked for this record.')
+      return
+    }
+
+    try {
+      setError(null)
+      const socket = await ensureSocket()
+
+      if (!socket) {
         return
       }
 
-      element.srcObject = stream
-      void element.play().catch(() => {
-        setCameraError('Camera preview could not start automatically. Refresh and allow camera access.')
-      })
-    })
-  }, [cameraReady, cameraError, phase])
+      setActiveMode(mode)
+      setCurrentProblem(null)
+      setTranscript([])
 
-  const formattedTime = useMemo(() => {
-    const minutes = Math.floor(secondsElapsed / 60)
-    const seconds = secondsElapsed % 60
-    return `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`
-  }, [secondsElapsed])
+      const message =
+        mode === 'intro'
+          ? { type: 'start_session', jobPostingId: selectedJobId }
+          : mode === 'technical'
+            ? { type: 'start_technical_session', jobPostingId: selectedJobId }
+            : { type: 'start_job_fit_session', jobPostingId: selectedJobId }
 
-  const transcriptRows =
-    phase === 'introduction'
-      ? [
-          {
-            body: introPrompts[0],
-            icon: Bot,
-            name: 'Sarah (AI)',
-            tone: 'text-blue-300',
-          },
-          {
-            body: `Hi Sarah, thanks for having me. I'm excited to be here. I'm preparing for a ${role} role, and I've been building up my experience through projects, coursework, and practical problem solving.`,
-            icon: Sparkles,
-            name: 'You',
-            tone: 'text-emerald-300',
-          },
-        ]
-      : [
-          {
-            body: technicalPrompt,
-            icon: Bot,
-            name: 'Sarah (AI)',
-            tone: 'text-blue-300',
-          },
-          {
-            body: 'I’ll use a hash map so I can find complements in constant time while iterating through the array once.',
-            icon: Sparkles,
-            name: 'You',
-            tone: 'text-emerald-300',
-          },
-        ]
-
-  const handleRunCode = async () => {
-    setIsRunningCode(true)
-    setConsoleResult(null)
-
-    try {
-      const response = await apiClient.post<CodeExecutionResult>(
-        '/code/run-sync',
-        {
-          code,
-          compiler: 'typescript-deno',
-          input: '',
-        },
-        { timeout: 45_000 }
-      )
-
-      setConsoleResult(response.data)
-    } catch (error: unknown) {
-      const fallbackMessage = 'Failed to run code. Please try again.'
-      const upstreamMessage = isAxiosError<{ error?: { message?: string } }>(error)
-        ? (error.response?.data?.error?.message ?? error.message)
-        : fallbackMessage
-
-      setConsoleResult({
-        error: upstreamMessage || fallbackMessage,
-        output: '',
-        status: 'error',
-      })
-    } finally {
-      setIsRunningCode(false)
+      socket.send(JSON.stringify(message))
+      const nextStartedInterviews = {
+        ...startedInterviews,
+        [selectedApplicationId]: new Date().toISOString(),
+      }
+      setStartedInterviews(nextStartedInterviews)
+      window.localStorage.setItem(STORAGE_KEYS.startedInterviews, JSON.stringify(nextStartedInterviews))
+    } catch (startError) {
+      setError(getApiErrorMessage(startError))
     }
   }
 
+  const blobToBase64 = async (blob: Blob) => {
+    const buffer = await blob.arrayBuffer()
+    const bytes = new Uint8Array(buffer)
+    let binary = ''
+
+    bytes.forEach((byte) => {
+      binary += String.fromCharCode(byte)
+    })
+
+    return window.btoa(binary)
+  }
+
+  const handleRecordToggle = async () => {
+    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
+      setError('Open a voice-chat session before sending audio.')
+      return
+    }
+
+    if (isRecording) {
+      mediaRecorderRef.current?.stop()
+      return
+    }
+
+    try {
+      setError(null)
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      mediaStreamRef.current = stream
+      audioChunksRef.current = []
+
+      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+        ? 'audio/webm;codecs=opus'
+        : 'audio/webm'
+
+      const recorder = new MediaRecorder(stream, { mimeType })
+      mediaRecorderRef.current = recorder
+
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) {
+          audioChunksRef.current.push(event.data)
+        }
+      }
+
+      recorder.onstop = async () => {
+        const blob = new Blob(audioChunksRef.current, { type: mimeType })
+        const audio = await blobToBase64(blob)
+        appendTranscript('user', 'Audio answer sent to the backend.')
+        wsRef.current?.send(JSON.stringify({ type: 'audio_message', audio, mimeType }))
+        stream.getTracks().forEach((track) => track.stop())
+        setIsRecording(false)
+      }
+
+      recorder.start()
+      setIsRecording(true)
+    } catch (recordError) {
+      setError(getApiErrorMessage(recordError))
+    }
+  }
+
+  const handleCodeSubmit = () => {
+    if (!wsRef.current || wsRef.current.readyState !== WebSocket.OPEN) {
+      setError('Start a technical interview first.')
+      return
+    }
+
+    wsRef.current.send(
+      JSON.stringify({
+        type: 'code_submit',
+        problemIndex: 0,
+        code,
+        language: 'javascript',
+      }),
+    )
+    appendTranscript('user', 'Code submitted to the technical interview backend.')
+  }
+
+  const handleSubmitFinalDecision = async () => {
+    if (!selectedApplicationId || !selectedJobId || !phase1Evaluation || !phase2Evaluation || !phase3Evaluation) {
+      setError('Application, job, and all three phase evaluations are required.')
+      return
+    }
+
+    setIsSubmittingDecision(true)
+    setError(null)
+
+    try {
+      const response = await apiClient.post('/hiring/final-decision', {
+        applicationId: selectedApplicationId,
+        jobPostingId: selectedJobId,
+        phase1Evaluation,
+        phase2Evaluation,
+        phase3Evaluation,
+      })
+
+      const decision = extractApiData<FinalDecisionResult>(response.data)
+      if (decision) {
+        setFinalDecision(decision)
+      }
+    } catch (decisionError) {
+      setError(getApiErrorMessage(decisionError))
+    } finally {
+      setIsSubmittingDecision(false)
+    }
+  }
+
+  if (!isReady || isLoading) {
+    return <LoadingState className="page-loader" label="Loading interview workspace" />
+  }
+
   return (
-    <div className="min-h-screen overflow-hidden bg-[#101622] text-slate-50">
-      <header className="border-b border-slate-800 bg-[#121a28]">
-        <div className="mx-auto flex max-w-[1720px] items-center justify-between gap-4 px-5 py-4">
-          <div className="flex items-center gap-3">
-            <div className="flex size-10 items-center justify-center rounded-xl bg-blue-500/12 text-blue-400">
-              {phase === 'technical' ? <Code2 /> : <Bot />}
-            </div>
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="text-3xl font-black tracking-[-0.05em] text-white">
-                {phase === 'technical' ? 'TechJobSim' : 'JobSim AI'}
-              </h1>
-              <Badge className="rounded-full bg-slate-800 px-3 py-1 text-xs font-medium text-slate-300">
-                {phase === 'technical' ? 'Phase 2: Technical Interview' : 'Phase 1: Introduction'}
-              </Badge>
-            </div>
-          </div>
+    <div className="min-h-screen bg-[#101622] text-slate-50">
+      <AuthenticatedNavbar />
 
-          <div className="flex items-center gap-3">
-            <Badge className="hidden rounded-full border border-emerald-500/20 bg-emerald-500/10 px-4 py-2 text-sm font-medium text-emerald-400 md:flex">
-              <span className="mr-2 size-2 rounded-full bg-emerald-400" />
-              Connection Stable
-            </Badge>
-            <Badge className="rounded-full border border-slate-700 bg-slate-800 px-4 py-2 text-base font-mono text-slate-100">
-              <Clock3 className="mr-2 size-4 text-slate-400" />
-              {phase === 'technical' ? '45:00' : formattedTime}
-            </Badge>
-            <Button
-              className="rounded-full border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700"
-              size="icon-lg"
-              variant="outline"
-            >
-              <Settings />
-            </Button>
-            <Button
-              className="rounded-2xl border-red-500/20 bg-red-500/10 px-5 text-red-300 hover:bg-red-500/20"
-              onClick={() => navigate(APP_ROUTES.dashboard)}
-              variant="outline"
-            >
-              <PhoneOff data-icon="inline-start" />
-              Exit Interview
-            </Button>
-          </div>
-        </div>
-      </header>
+      <main className="mx-auto flex w-full max-w-7xl flex-col gap-6 px-6 pb-10 pt-4">
+        <section className="grid gap-6 xl:grid-cols-[360px_minmax(0,1fr)]">
+          <Card className="rounded-[1.8rem] border-slate-800 bg-[#161f2e] text-white">
+            <CardHeader>
+              <CardTitle className="text-2xl font-bold tracking-[-0.04em]">Interview control</CardTitle>
+              <CardDescription className="text-slate-300">
+                Select a job and run the backend voice-chat phases.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-5">
+              {error ? (
+                <Alert variant="destructive">
+                  <AlertTitle>Interview error</AlertTitle>
+                  <AlertDescription>{error}</AlertDescription>
+                </Alert>
+              ) : null}
 
-      {phase === 'introduction' ? (
-        <main className="mx-auto flex max-w-[1600px] flex-col gap-4 p-4">
-          <div className="grid min-h-[calc(100vh-264px)] gap-4 xl:grid-cols-2">
-            <Card className="relative overflow-hidden rounded-[1.75rem] border border-slate-800 bg-[#192334] text-white shadow-[0_28px_60px_-42px_rgba(0,0,0,0.7)]">
-              <CardContent className="relative flex h-full min-h-[420px] items-center justify-center p-8">
-                <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(59,130,246,0.12),transparent_42%),linear-gradient(180deg,rgba(255,255,255,0.02),rgba(0,0,0,0.08))]" />
-                <div className="absolute left-5 top-5 z-10">
-                  <Badge className="rounded-full bg-black/35 px-3 py-1.5 text-sm font-medium text-white backdrop-blur">
-                    <Bot className="mr-1 size-4 text-blue-400" />
-                    Sarah (AI Recruiter)
-                  </Badge>
-                </div>
-
-                <div className="relative z-10 flex flex-col items-center gap-6 text-center">
-                  <div className="flex size-[8.5rem] items-center justify-center rounded-full border border-blue-400/20 bg-linear-to-br from-blue-500/20 via-sky-400/10 to-transparent shadow-[0_30px_80px_-40px_rgba(59,130,246,0.55)]">
-                    <div className="flex size-24 items-center justify-center rounded-full bg-blue-500/12 text-blue-300">
-                      <Bot className="size-12" />
-                    </div>
-                  </div>
-                  <div className="max-w-xl space-y-3">
-                    <p className="text-xs font-semibold uppercase tracking-[0.28em] text-blue-300/80">
-                      AI interviewer active
-                    </p>
-                    <h2 className="text-4xl font-black tracking-[-0.05em] text-white">{role}</h2>
-                    <p className="text-base leading-8 text-slate-300">
-                      Introductory interview mode. Sarah will assess communication, role fit, and
-                      confidence before moving into technical follow-ups.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="absolute bottom-5 left-5 flex items-end gap-1">
-                  {[10, 18, 8, 22, 12].map((height, index) => (
-                    <span
-                      className="w-1.5 rounded-full bg-blue-500/90"
-                      key={`${height}-${index}`}
-                      style={{ height }}
-                    />
+              <div className="space-y-2">
+                <label className="text-sm font-semibold text-white" htmlFor="job-select">
+                  Job posting
+                </label>
+                <select
+                  className="h-12 w-full rounded-2xl border border-slate-700 bg-[#101622] px-4 text-sm text-white"
+                  id="job-select"
+                  value={selectedJobId}
+                  onChange={(event) => setSelectedJobId(event.target.value)}
+                >
+                  <option value="">Choose a job posting</option>
+                  {jobs.map((job) => (
+                    <option key={job.id} value={job.id}>
+                      {job.title} • {job.companyName}
+                    </option>
                   ))}
+                </select>
+              </div>
+
+              <div className="space-y-2">
+                <label className="text-sm font-semibold text-white" htmlFor="application-select">
+                  Application
+                </label>
+                <select
+                  className="h-12 w-full rounded-2xl border border-slate-700 bg-[#101622] px-4 text-sm text-white"
+                  id="application-select"
+                  value={selectedApplicationId}
+                  onChange={(event) => setSelectedApplicationId(event.target.value)}
+                >
+                  <option value="">Choose an application</option>
+                  {applications
+                    .filter((application) => !selectedJobId || application.jobPostingId === selectedJobId)
+                    .map((application) => (
+                      <option key={application.id} value={application.id}>
+                        {application.id} • {application.status}
+                      </option>
+                    ))}
+                </select>
+              </div>
+
+              <div className="grid gap-3">
+                <Button disabled={!selectedApplicationId || interviewAlreadyStarted} onClick={() => void startMode('intro')} variant="outline">
+                  Start intro phase
+                </Button>
+                <Button disabled={!selectedApplicationId || interviewAlreadyStarted} onClick={() => void startMode('technical')} variant="outline">
+                  Start technical phase
+                </Button>
+                <Button disabled={!selectedApplicationId || interviewAlreadyStarted} onClick={() => void startMode('jobFit')} variant="outline">
+                  Start job-fit phase
+                </Button>
+              </div>
+
+              <div className="rounded-2xl border border-slate-700 bg-[#101622] p-4 text-sm text-slate-300">
+                {!selectedApplicationId
+                  ? 'Select an application to unlock interview start.'
+                  : interviewAlreadyStarted
+                    ? `Interview already started for this application on ${new Date(startedInterviews[selectedApplicationId]).toLocaleString()}.`
+                    : 'This application has not started an interview yet. You can start one now.'}
+              </div>
+
+              <div className="grid gap-3">
+                <Button onClick={() => void handleRecordToggle()}>
+                  {isRecording ? <MicOff data-icon="inline-start" /> : <Mic data-icon="inline-start" />}
+                  {isRecording ? 'Stop and send audio' : 'Record answer'}
+                </Button>
+                {activeMode === 'technical' ? (
+                  <Button onClick={handleCodeSubmit} variant="outline">
+                    <Send data-icon="inline-start" />
+                    Submit technical code
+                  </Button>
+                ) : null}
+                <Button disabled={isSubmittingDecision} onClick={() => void handleSubmitFinalDecision()}>
+                  {isSubmittingDecision ? 'Submitting decision…' : 'Submit final hiring decision'}
+                </Button>
+              </div>
+
+              <div className="rounded-2xl border border-slate-700 bg-[#101622] p-4 text-sm text-slate-300">
+                <p>Connection: {connectionStatus}</p>
+                <p>Session: {sessionId || 'Not started'}</p>
+                <p>Mode: {activeMode || 'Idle'}</p>
+              </div>
+
+              <div className="space-y-3">
+                <EvaluationBadge label="Intro" value={phase1Evaluation?.hiringRecommendation} />
+                <EvaluationBadge label="Technical" value={phase2Evaluation?.hiringRecommendation} />
+                <EvaluationBadge label="Job fit" value={phase3Evaluation?.hiringRecommendation} />
+              </div>
+            </CardContent>
+          </Card>
+
+          <div className="grid gap-6">
+            <Card className="rounded-[1.8rem] border-slate-800 bg-[#161f2e] text-white">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-2xl font-bold tracking-[-0.04em]">
+                  <BriefcaseBusiness className="text-blue-400" />
+                  Active interview context
+                </CardTitle>
+                <CardDescription className="text-slate-300">
+                  The frontend uses `/voice-chat/job-postings`, the WebSocket contract, and
+                  `/hiring/final-decision`.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {selectedJob ? (
+                  <div className="rounded-2xl border border-slate-700 bg-[#101622] p-5">
+                    <div className="flex flex-wrap items-center gap-3">
+                      <h2 className="text-2xl font-bold">{selectedJob.title}</h2>
+                      <Badge>{selectedJob.roleLevel}</Badge>
+                    </div>
+                    <p className="mt-2 text-slate-300">
+                      {selectedJob.companyName} • {selectedJob.industry}
+                    </p>
+                  </div>
+                ) : (
+                  <Alert>
+                    <AlertTitle>No job selected</AlertTitle>
+                    <AlertDescription>Pick a job posting before starting an interview phase.</AlertDescription>
+                  </Alert>
+                )}
+
+                {currentProblem ? (
+                  <div className="rounded-2xl border border-slate-700 bg-[#101622] p-5">
+                    <div className="flex items-center gap-3">
+                      <SquareTerminal className="text-yellow-400" />
+                      <div>
+                        <p className="font-semibold text-white">{currentProblem.title}</p>
+                        <p className="text-sm text-slate-400">{currentProblem.difficulty}</p>
+                      </div>
+                    </div>
+                    <p className="mt-4 text-sm leading-7 text-slate-300">{currentProblem.description}</p>
+                  </div>
+                ) : null}
+
+                <div className="overflow-hidden rounded-2xl border border-slate-800">
+                  <div className="flex items-center justify-between border-b border-slate-800 bg-[#131b29] px-4 py-3">
+                    <p className="text-sm font-semibold uppercase tracking-[0.16em] text-slate-400">
+                      Technical editor
+                    </p>
+                    <Button className="rounded-xl" onClick={() => setCode(currentProblem?.starterCode || defaultCode)} variant="outline">
+                      <RefreshCcw data-icon="inline-start" />
+                      Reset code
+                    </Button>
+                  </div>
+                  <div className="bg-[#0d1117] p-4">
+                    <Textarea
+                      className="min-h-[320px] border-slate-700 bg-[#0d1117] font-mono text-sm text-slate-100"
+                      onChange={(event) => setCode(event.target.value)}
+                      value={code}
+                    />
+                  </div>
                 </div>
               </CardContent>
             </Card>
 
-            <UserCameraPanel
-              cameraError={cameraError}
-              cameraReady={cameraReady}
-              isVideoOff={isVideoOff}
-              videoRef={videoRef}
-            />
-          </div>
-
-          <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
-            <TranscriptPanel rows={transcriptRows} />
-
-            <div className="flex flex-col justify-end gap-3">
-              <div className="grid grid-cols-4 gap-2">
-                <ControlButton
-                  active={!isMicMuted}
-                  icon={isMicMuted ? MicOff : Mic}
-                  label="Mute"
-                  onClick={() => setIsMicMuted((current) => !current)}
-                />
-                <ControlButton
-                  active={!isVideoOff}
-                  icon={isVideoOff ? VideoOff : Video}
-                  label="Cam"
-                  onClick={() => setIsVideoOff((current) => !current)}
-                />
-                <ControlButton
-                  active={captionsEnabled}
-                  icon={Captions}
-                  label="Captions"
-                  onClick={() => setCaptionsEnabled((current) => !current)}
-                />
-                <ControlButton
-                  active={isSharing}
-                  icon={Share2}
-                  label="Share"
-                  onClick={() => setIsSharing((current) => !current)}
-                />
-              </div>
-
-              <Button
-                className="h-14 rounded-2xl bg-blue-600 text-lg font-bold text-white hover:bg-blue-500"
-                onClick={() => setPhase('technical')}
-              >
-                <Code2 data-icon="inline-start" />
-                Proceed To Technical
-              </Button>
-              <Button
-                className="h-14 rounded-2xl bg-red-600 text-lg font-bold text-white hover:bg-red-500"
-                onClick={() => navigate(APP_ROUTES.dashboard)}
-              >
-                <PhoneOff data-icon="inline-start" />
-                End Interview
-              </Button>
-            </div>
-          </div>
-        </main>
-      ) : (
-        <main className="flex h-[calc(100vh-72px)] overflow-hidden">
-          <div className="flex w-full flex-col lg:w-5/12 xl:w-1/3">
-            <div className="flex flex-1 flex-col overflow-y-auto border-r border-slate-800 bg-[#101622]">
-              <div className="border-b border-slate-800 p-4">
-                <div className="mb-2 flex items-center justify-between">
-                  <h3 className="text-sm font-semibold uppercase tracking-[0.2em] text-slate-400">
-                    Interviewer
-                  </h3>
-                  <div className="flex gap-2">
-                    <Button className="rounded-full border-slate-700 bg-transparent text-slate-400 hover:bg-slate-800 hover:text-white" size="icon-sm" variant="outline">
-                      <MicOff />
-                    </Button>
-                    <Button className="rounded-full border-slate-700 bg-transparent text-slate-400 hover:bg-slate-800 hover:text-white" size="icon-sm" variant="outline">
-                      <VideoOff />
-                    </Button>
-                  </div>
-                </div>
-
-                <Card className="overflow-hidden rounded-2xl border border-slate-800 bg-[#192334] text-white shadow-[0_20px_40px_-24px_rgba(0,0,0,0.65)]">
-                  <CardContent className="relative aspect-video p-0">
-                    <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(59,130,246,0.16),transparent_32%),linear-gradient(180deg,#172133_0%,#121927_100%)]" />
-                    <div className="absolute left-3 top-3 z-10">
-                      <Badge className="rounded-md border border-emerald-500/20 bg-black/35 px-2.5 py-1 text-xs font-medium text-white">
-                        <span className="mr-1.5 inline-block size-2 rounded-full bg-emerald-400" />
-                        AI Active
-                      </Badge>
-                    </div>
-
-                    <div className="relative z-10 flex h-full flex-col items-center justify-center gap-4 p-6 text-center">
-                      <div className="flex size-20 items-center justify-center rounded-full border border-blue-400/20 bg-blue-500/10 text-blue-300">
-                        <Bot className="size-10" />
+            <Card className="rounded-[1.8rem] border-slate-800 bg-[#161f2e] text-white">
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2 text-2xl font-bold tracking-[-0.04em]">
+                  <Bot className="text-blue-400" />
+                  Live transcript
+                </CardTitle>
+                <CardDescription className="text-slate-300">
+                  Real `response_text`, system events, and send acknowledgements.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {transcript.length ? (
+                  transcript.map((entry) => (
+                    <div key={entry.id} className="rounded-2xl border border-slate-700 bg-[#101622] p-4">
+                      <div className="mb-2 flex items-center gap-2 text-xs uppercase tracking-[0.16em] text-slate-400">
+                        {entry.kind === 'ai' ? <Sparkles className="size-3.5" /> : null}
+                        {entry.kind}
                       </div>
-                      <div className="space-y-2">
-                        <h3 className="text-2xl font-bold tracking-[-0.04em] text-white">Sarah (AI)</h3>
-                        <p className="text-sm leading-7 text-slate-300">
-                          Technical interviewer guiding your live coding round.
-                        </p>
-                      </div>
+                      <p className="text-sm leading-7 text-slate-200">{entry.text}</p>
                     </div>
-
-                    <div className="absolute bottom-3 right-3 z-10 aspect-video w-28 overflow-hidden rounded-lg border border-white/15 bg-slate-900 shadow-lg">
-                      {cameraReady && !cameraError && !isVideoOff ? (
-                        <video
-                          autoPlay
-                          className="h-full w-full object-cover"
-                          muted
-                          onLoadedMetadata={(event) => {
-                            void event.currentTarget.play().catch(() => {
-                              setCameraError(
-                                'Camera preview could not start automatically. Refresh and allow camera access.'
-                              )
-                            })
-                          }}
-                          playsInline
-                          ref={pipVideoRef}
-                        />
-                      ) : (
-                        <div className="flex h-full items-center justify-center bg-[#141c2b] text-slate-500">
-                          <Camera className="size-5" />
-                        </div>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
-              </div>
-
-              <div className="flex-1 p-6">
-                <div className="mb-4 flex items-center justify-between">
-                  <h1 className="text-3xl font-black tracking-[-0.05em] text-white">Two Sum</h1>
-                  <Badge className="rounded-md border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-1 text-xs font-bold text-emerald-400">
-                    Easy
-                  </Badge>
-                </div>
-
-                <div className="space-y-5 text-sm leading-8 text-slate-300">
-                  <p>
-                    Given an array of integers <code>nums</code> and an integer <code>target</code>,
-                    return the indices of the two numbers such that they add up to <code>target</code>.
-                  </p>
-                  <p>
-                    You may assume that each input has exactly one solution, and you may not use the
-                    same element twice.
-                  </p>
-
-                  <ExampleCard
-                    label="Example 1"
-                    lines={[
-                      ['Input', 'nums = [2,7,11,15], target = 9'],
-                      ['Output', '[0,1]'],
-                      ['Explanation', 'Because nums[0] + nums[1] == 9, we return [0, 1].'],
-                    ]}
-                  />
-
-                  <ExampleCard
-                    label="Example 2"
-                    lines={[
-                      ['Input', 'nums = [3,2,4], target = 6'],
-                      ['Output', '[1,2]'],
-                    ]}
-                  />
-
-                  <div>
-                    <h3 className="mb-2 text-base font-bold text-white">Constraints</h3>
-                    <ul className="list-disc space-y-1 pl-5 marker:text-blue-400">
-                      <li>2 &lt;= nums.length &lt;= 10^4</li>
-                      <li>-10^9 &lt;= nums[i] &lt;= 10^9</li>
-                      <li>-10^9 &lt;= target &lt;= 10^9</li>
-                      <li>Only one valid answer exists.</li>
-                    </ul>
-                  </div>
-                </div>
-              </div>
-
-              <div className="border-t border-slate-800 bg-slate-900/50 p-4">
-                <div className="flex gap-3">
-                  <div className="flex h-fit rounded-full bg-blue-500/12 p-2 text-blue-400">
-                    <Lightbulb className="size-5" />
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium text-white">Need a hint?</p>
-                    <p className="mt-0.5 text-xs text-slate-400">
-                      Ask the interviewer clarifying questions before coding.
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex min-w-0 flex-1 flex-col bg-[#0d1117]">
-            <div className="flex items-center justify-between border-b border-slate-800 bg-[#161b22] px-4 py-2">
-              <div className="flex items-center gap-2 rounded-md border border-slate-700 bg-[#0d1117] px-2 py-1 text-xs text-slate-300">
-                <Code2 className="size-4 text-yellow-500" />
-                <span>JavaScript</span>
-              </div>
-
-              <div className="flex items-center gap-3">
-                <Button
-                  className="rounded-md border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700"
-                  onClick={() => {
-                    setCode(starterCode)
-                    setConsoleResult(null)
-                  }}
-                  variant="outline"
-                >
-                  <RotateCcw data-icon="inline-start" />
-                  Reset
-                </Button>
-                <Button
-                  className="rounded-md bg-blue-600 text-white hover:bg-blue-500"
-                  disabled={isRunningCode}
-                  onClick={handleRunCode}
-                >
-                  <Play data-icon="inline-start" />
-                  {isRunningCode ? 'Running...' : 'Run Code'}
-                </Button>
-              </div>
-            </div>
-
-            <div className="min-h-0 flex-1 overflow-hidden">
-              <Editor
-                defaultLanguage="javascript"
-                onChange={(value) => setCode(value ?? '')}
-                options={{
-                  automaticLayout: true,
-                  fontSize: 14,
-                  minimap: { enabled: false },
-                  padding: { top: 16 },
-                  scrollBeyondLastLine: false,
-                }}
-                theme="vs-dark"
-                value={code}
-              />
-            </div>
-
-            <div className="flex h-[32%] min-h-[220px] flex-col border-t border-slate-800 bg-[#0d1117]">
-              <div className="flex items-center gap-6 border-b border-slate-800 bg-[#161b22] px-4 py-2">
-                <button className="border-b-2 border-blue-500 pb-2 text-xs font-medium text-white">
-                  Console
-                </button>
-                <button className="pb-2 text-xs font-medium text-slate-500">Test Cases</button>
-              </div>
-
-              <div className="flex-1 overflow-y-auto p-4 font-mono text-xs">
-                {isRunningCode ? (
-                  <div className="text-slate-400">&gt; Running code through OnlineCompiler...</div>
-                ) : consoleResult ? (
-                  <div className="flex flex-col gap-3 text-slate-300">
-                    <div className="flex items-start gap-2">
-                      <Badge
-                        className={cn(
-                          'rounded-full px-2 py-1 text-[0.65rem] font-bold',
-                          consoleResult.status === 'success'
-                            ? 'bg-emerald-500/10 text-emerald-400'
-                            : 'bg-red-500/10 text-red-400'
-                        )}
-                      >
-                        {consoleResult.status === 'success' ? 'Accepted' : 'Execution Error'}
-                      </Badge>
-                      <span className="pt-1 text-slate-400">
-                        Runtime: {consoleResult.time ?? '-'}s | Total: {consoleResult.total ?? '-'}s
-                        {' | '}Memory: {consoleResult.memory ?? '-'} KB
-                      </span>
-                    </div>
-                    <div className="rounded-lg border border-slate-800 bg-[#161b22] p-3">
-                      <ConsoleRow label="Compiler" value="typescript-deno" />
-                      <ConsoleRow
-                        label="Output"
-                        value={consoleResult.output || '(no stdout output returned)'}
-                      />
-                      <ConsoleRow
-                        label="Error"
-                        value={consoleResult.error || '(no stderr output returned)'}
-                      />
-                      <ConsoleRow
-                        label="Exit Code"
-                        value={String(consoleResult.exit_code ?? 0)}
-                      />
-                    </div>
-                  </div>
+                  ))
                 ) : (
-                  <div className="text-slate-400">&gt; Run your solution to see output.</div>
+                  <LoadingState className="justify-start text-slate-300" label="No transcript yet" />
                 )}
-              </div>
-            </div>
+              </CardContent>
+            </Card>
           </div>
-        </main>
-      )}
-    </div>
-  )
-}
+        </section>
+      </main>
 
-function UserCameraPanel({
-  cameraError,
-  cameraReady,
-  isVideoOff,
-  videoRef,
-}: {
-  cameraError: string | null
-  cameraReady: boolean
-  isVideoOff: boolean
-  videoRef: React.RefObject<HTMLVideoElement | null>
-}) {
-  return (
-    <Card className="relative overflow-hidden rounded-[1.75rem] border border-slate-800 bg-[#192334] text-white shadow-[0_28px_60px_-42px_rgba(0,0,0,0.7)]">
-      <CardContent className="relative h-full min-h-[420px] p-0">
-        <div className="absolute left-5 top-5 z-10">
-          <Badge className="rounded-full bg-black/35 px-3 py-1.5 text-sm font-medium text-white backdrop-blur">
-            You
-          </Badge>
-        </div>
-        <div className="absolute right-5 top-5 z-10">
-          <Badge className="rounded-md bg-red-500 px-2.5 py-1 text-[0.68rem] font-bold uppercase tracking-[0.18em] text-white">
-            <span className="mr-1.5 inline-block size-2 rounded-full bg-white" />
-            Rec
-          </Badge>
-        </div>
-
-        {cameraReady && !cameraError ? (
-          <video
-            autoPlay
-            className={cn('h-full w-full object-cover', isVideoOff && 'opacity-0')}
-            muted
-            onLoadedMetadata={(event) => {
-              void event.currentTarget.play().catch(() => undefined)
-            }}
-            playsInline
-            ref={videoRef}
-          />
-        ) : null}
-
-        {isVideoOff || cameraError ? (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-[radial-gradient(circle_at_top,rgba(59,130,246,0.1),transparent_30%),#141c2b] px-8 text-center">
-            <div className="flex size-24 items-center justify-center rounded-full bg-slate-800 text-slate-300">
-              {cameraError ? <Camera className="size-10" /> : <VideoOff className="size-10" />}
-            </div>
-            <div className="max-w-md space-y-2">
-              <h3 className="text-2xl font-bold tracking-[-0.04em] text-white">
-                {cameraError ? 'Camera unavailable' : 'Camera paused'}
-              </h3>
-              <p className="text-sm leading-7 text-slate-400">
-                {cameraError ??
-                  'Turn your camera back on to continue the mock interview with live presence enabled.'}
-              </p>
-            </div>
+      <Dialog
+        description="This response came from the backend hiring decision service."
+        footer={<Button onClick={() => setFinalDecision(null)}>Close</Button>}
+        onClose={() => setFinalDecision(null)}
+        open={finalDecision !== null}
+        title="Final hiring decision"
+      >
+        {finalDecision ? (
+          <div className="space-y-4 text-sm leading-7 text-slate-600">
+            <p>
+              Decision: <strong>{finalDecision.decision}</strong>
+            </p>
+            <p>
+              Overall score: <strong>{finalDecision.overallScore}</strong>
+            </p>
+            <p>{finalDecision.summary}</p>
           </div>
         ) : null}
-
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-black/20 via-transparent to-black/55" />
-      </CardContent>
-    </Card>
-  )
-}
-
-function TranscriptPanel({
-  rows,
-}: {
-  rows: Array<{ body: string; icon: typeof Bot; name: string; tone: string }>
-}) {
-  return (
-    <Card className="overflow-hidden rounded-[1.25rem] border border-slate-800 bg-[#161f2e] text-white">
-      <CardHeader className="flex flex-row items-center justify-between gap-3 border-b border-slate-800 bg-[#131b29] px-5 py-4">
-        <CardTitle className="flex items-center gap-2 text-2xl font-bold tracking-[-0.04em]">
-          <Captions className="size-5 text-blue-400" />
-          Live Transcript
-        </CardTitle>
-        <Badge className="rounded-md bg-slate-700 px-3 py-1 text-xs font-medium text-slate-300">
-          English (US)
-        </Badge>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-5 bg-[#111722] p-5">
-        {rows.map((row) => (
-          <TranscriptRow body={row.body} icon={row.icon} key={row.name + row.body} name={row.name} tone={row.tone} />
-        ))}
-      </CardContent>
-    </Card>
-  )
-}
-
-function ExampleCard({
-  label,
-  lines,
-}: {
-  label: string
-  lines: Array<[string, string]>
-}) {
-  return (
-    <div className="rounded-lg border border-slate-800 bg-slate-800/50 p-4">
-      <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-slate-400">{label}</p>
-      <div className="space-y-1 font-mono text-xs">
-        {lines.map(([name, value]) => (
-          <div key={name}>
-            <span className="text-blue-400">{name}:</span> <span>{value}</span>
-          </div>
-        ))}
-      </div>
+      </Dialog>
     </div>
   )
 }
 
-function ConsoleRow({ label, value }: { label: string; value: string }) {
+function EvaluationBadge({ label, value }: { label: string; value?: string }) {
   return (
-    <div className="mb-3 last:mb-0">
-      <p className="mb-1 text-slate-500">{label}</p>
-      <p className="text-slate-300">{value}</p>
+    <div className="flex items-center justify-between rounded-2xl border border-slate-700 bg-[#101622] px-4 py-3 text-sm">
+      <span>{label}</span>
+      <Badge variant="outline">{value || 'Pending'}</Badge>
     </div>
-  )
-}
-
-interface TranscriptRowProps {
-  body: string
-  icon: typeof Bot
-  name: string
-  tone: string
-}
-
-function TranscriptRow({ body, icon: Icon, name, tone }: TranscriptRowProps) {
-  return (
-    <div className="flex gap-3">
-      <div className={cn('flex size-10 shrink-0 items-center justify-center rounded-full bg-white/6', tone)}>
-        <Icon className="size-4.5" />
-      </div>
-      <div className="flex flex-col gap-1">
-        <span className={cn('text-sm font-semibold', tone)}>{name}</span>
-        <p className="text-base leading-8 text-slate-100">{body}</p>
-      </div>
-    </div>
-  )
-}
-
-interface ControlButtonProps {
-  active: boolean
-  icon: typeof Mic
-  label: string
-  onClick: () => void
-}
-
-function ControlButton({ active, icon: Icon, label, onClick }: ControlButtonProps) {
-  return (
-    <Button
-      className={cn(
-        'h-24 flex-col rounded-2xl border border-slate-700 bg-[#1b2435] text-slate-100 hover:bg-slate-700/60',
-        !active && 'bg-slate-900 text-slate-400'
-      )}
-      onClick={onClick}
-      variant="outline"
-    >
-      <Icon />
-      <span className="text-xs font-medium uppercase tracking-[0.16em]">{label}</span>
-    </Button>
   )
 }

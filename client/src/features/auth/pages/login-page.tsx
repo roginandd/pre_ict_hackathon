@@ -1,12 +1,44 @@
 import { Lightbulb, Sparkles } from 'lucide-react'
+import { useEffect } from 'react'
 import { Link } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 
 import { Badge } from '@/components/ui/badge'
+import { LoadingState } from '@/components/ui/loading-state'
+import { useAuth } from '@/features/auth/auth-context'
+import { APP_ROUTES } from '@/lib/constants'
 import { LoginForm } from '../components/login-form'
 
 const footerLinks = ['Privacy Policy', 'Terms of Service', 'Help Center', 'Contact']
 
 export function LoginPage() {
+  const { completeOAuthLogin, isAuthenticated, isLoading, isReady, user } = useAuth()
+  const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+
+  useEffect(() => {
+    const accessToken = searchParams.get('accessToken')
+    if (!accessToken) {
+      return
+    }
+
+    void completeOAuthLogin(accessToken).then(() => {
+      navigate(APP_ROUTES.dashboard, { replace: true })
+    })
+  }, [completeOAuthLogin, navigate, searchParams])
+
+  useEffect(() => {
+    if (!isReady || !isAuthenticated) {
+      return
+    }
+
+    navigate(user?.applicantProfile ? APP_ROUTES.dashboard : APP_ROUTES.onboard, { replace: true })
+  }, [isAuthenticated, isReady, navigate, user])
+
+  if ((isLoading && !isReady) || searchParams.has('accessToken')) {
+    return <LoadingState className="min-h-screen" label="Finishing secure sign-in" />
+  }
+
   return (
     <div className="relative min-h-screen overflow-hidden bg-[linear-gradient(180deg,#f3f6ff_0%,#eef3ff_36%,#f8fbff_100%)] text-slate-900">
       <div className="pointer-events-none absolute inset-0 -z-10">

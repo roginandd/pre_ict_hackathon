@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { FileText, UploadCloud } from 'lucide-react'
 import { Link, useNavigate } from 'react-router-dom'
 
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -11,13 +12,14 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import { Dialog } from '@/components/ui/dialog'
+import { LoadingState } from '@/components/ui/loading-state'
+import { useAuth } from '@/features/auth/auth-context'
+import { getApiErrorMessage } from '@/lib/axios'
 import { APP_ROUTES } from '@/lib/constants'
+import { apiClient } from '@/lib/axios'
 
-const ACCEPTED_FILE_TYPES = [
-  'application/pdf',
-  'application/msword',
-  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-]
+const ACCEPTED_FILE_TYPES = ['application/pdf']
 
 function formatFileSize(size: number) {
   if (size < 1024 * 1024) {
@@ -28,9 +30,12 @@ function formatFileSize(size: number) {
 }
 
 export function OnboardingUploadBuilder() {
+  const { isAuthenticated, refreshUser } = useAuth()
   const navigate = useNavigate()
   const inputRef = useRef<HTMLInputElement | null>(null)
   const [isDragging, setIsDragging] = useState(false)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [isSuccessOpen, setIsSuccessOpen] = useState(false)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [error, setError] = useState('')
 
@@ -42,12 +47,41 @@ export function OnboardingUploadBuilder() {
     }
 
     if (!ACCEPTED_FILE_TYPES.includes(file.type)) {
-      setError('Upload a PDF or Word document only.')
+      setError('Upload a PDF resume only.')
       return
     }
 
     setSelectedFile(file)
     setError('')
+  }
+
+  const handleSubmit = async () => {
+    if (!selectedFile) {
+      setError('Choose a PDF resume first.')
+      return
+    }
+
+    setIsSubmitting(true)
+    setError('')
+
+    try {
+      const form = new FormData()
+      form.append('file', selectedFile)
+      form.append('useAiCertNormalization', 'true')
+
+      await apiClient.post('/users/me/applicant-profile/from-resume', form, {
+        headers: {
+          'Content-Type': 'multipart/form-data',
+        },
+      })
+
+      await refreshUser()
+      setIsSuccessOpen(true)
+    } catch (submitError) {
+      setError(getApiErrorMessage(submitError))
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -64,15 +98,25 @@ export function OnboardingUploadBuilder() {
             Drop your resume here
           </CardTitle>
           <CardDescription className="max-w-2xl text-base leading-7 text-slate-600">
-            Drag a PDF or Word file into the dropzone and let the onboarding flow start from your
-            existing resume instead of manual entry.
+            Drag a PDF file into the dropzone and let the backend extract your applicant profile
+            using the real onboarding DTO flow.
           </CardDescription>
         </CardHeader>
 
         <CardContent className="px-6 pb-8 md:px-8 md:pb-10">
+          {!isAuthenticated ? (
+            <Alert className="mb-6" variant="destructive">
+              <AlertTitle>Sign in first</AlertTitle>
+              <AlertDescription>
+                Resume onboarding writes to protected profile state. Authenticate with Google before
+                uploading.
+              </AlertDescription>
+            </Alert>
+          ) : null}
+
           <input
             ref={inputRef}
-            accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            accept=".pdf,application/pdf"
             className="sr-only"
             onChange={(event) => setResumeFile(event.target.files?.[0] ?? null)}
             type="file"
@@ -109,7 +153,7 @@ export function OnboardingUploadBuilder() {
               Drag and drop your file
             </p>
             <p className="mt-3 max-w-lg text-base leading-7 text-slate-500">
-              Or click to browse. Accepted formats: PDF, DOC, and DOCX.
+              Or click to browse. Accepted format: PDF.
             </p>
 
             {selectedFile ? (
@@ -140,13 +184,24 @@ export function OnboardingUploadBuilder() {
 
             <Button
               className="rounded-xl px-6"
-              disabled={!selectedFile}
-              onClick={() => navigate(APP_ROUTES.dashboard)}
+              disabled={!selectedFile || isSubmitting || !isAuthenticated}
+              onClick={() => void handleSubmit()}
               type="button"
             >
-              Use this resume
+              {isSubmitting ? 'Extracting profile…' : 'Use this resume'}
             </Button>
           </div>
+
+          {isSubmitting ? (
+            <LoadingState className="mt-6 justify-start" label="Uploading resume and extracting profile" />
+          ) : null}
+
+          {error ? (
+            <Alert className="mt-6" variant="destructive">
+              <AlertTitle>Upload failed</AlertTitle>
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          ) : null}
         </CardContent>
       </Card>
 
@@ -171,6 +226,23 @@ export function OnboardingUploadBuilder() {
           </div>
         </CardContent>
       </Card>
+
+      <Dialog
+        description="Your profile is synced with the backend. You can now review jobs and start applications."
+        footer={
+          <Button onClick={() => navigate(APP_ROUTES.dashboard)}>
+            Open dashboard
+          </Button>
+        }
+        onClose={() => setIsSuccessOpen(false)}
+        open={isSuccessOpen}
+        title="Resume processed"
+      >
+        <p className="text-sm leading-7 text-slate-600">
+          The uploaded PDF was sent to `/users/me/applicant-profile/from-resume` and your account
+          context was refreshed from the backend.
+        </p>
+      </Dialog>
     </div>
   )
 }

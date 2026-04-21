@@ -4,13 +4,23 @@ export interface LoginCredentials {
 }
 
 export interface AuthUser {
-  email: string
   id: string
-  name: string
-  token: string
+  email: string
+  displayName: string
+  avatarUrl?: string
+  applicantProfile?: {
+    basicInfo?: {
+      fullName?: string
+    }
+  }
 }
 
-export interface LoginResult {
-  message: string
-  user: AuthUser
+export interface AuthState {
+  accessToken: string | null
+  error: string | null
+  isAuthenticated: boolean
+  isOnboarding: boolean
+  isReady: boolean
+  isLoading: boolean
+  user: AuthUser | null
 }

@@ -169,6 +169,7 @@ function handleConnection(ws: WebSocket): void {
             } catch {
               transcript = responseText;
             }
+            send(ws, { type: "user_transcript", transcript });
 
             if (technicalState.awaitingExplanation) {
               // The candidate is explaining their code submission
@@ -483,6 +484,7 @@ function handleConnection(ws: WebSocket): void {
             } catch {
               answerTranscript = userTranscript; // fallback
             }
+            send(ws, { type: "user_transcript", transcript: answerTranscript });
 
             // Evaluate the answer in the background
             const evaluationPromise = interviewService.processAnswer(
@@ -573,6 +575,7 @@ function handleConnection(ws: WebSocket): void {
             } catch {
               answerTranscript = responseText;
             }
+            send(ws, { type: "user_transcript", transcript: answerTranscript });
 
             // Evaluate the answer in the background
             const evaluationPromise = jobFitInterviewService.processAnswer(
