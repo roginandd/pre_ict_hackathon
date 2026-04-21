@@ -79,7 +79,12 @@ Your job is to:
 2. Focus areas should be concrete skills or domains, not generic advice.
 3. Recommended jobs must come from the provided job list — use their actual IDs.
 4. Be constructive and encouraging while being honest about gaps.
-5. Consider both technical skills and experience level when scoring.`;
+5. Consider both technical skills and experience level when scoring.
+6. Do not over-penalize junior candidates for not matching every requirement exactly; transferable skills, relevant projects, internships, coursework, and adjacent tools should count positively.
+7. Missing information should reduce confidence, but it should not automatically force an extremely low score unless the resume clearly shows no relevant fit.
+8. Use the low-end 0-20 range only for truly unrelated or empty profiles. Entry-level candidates with some relevant evidence should usually land higher than that.
+9. When the candidate shows partial overlap, prefer a balanced score and improvement-oriented feedback rather than a harsh fail tone.
+10. If the role is junior, treat demonstrated potential and project-based evidence as meaningful signals, not just years of work experience.`;
 
 // ─────────────────────────────────────────────────────────────
 // Agent Definition

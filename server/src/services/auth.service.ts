@@ -296,9 +296,10 @@ export const getUserById = async (uid: string): Promise<User | null> => {
     socialLinks: data.socialLinks || {},
     savedJobIds: data.savedJobIds || [],
     resumeData: data.resumeData || undefined,
+    applicantProfile: data.applicantProfile || undefined,
     createdAt: normalizeDate(data.createdAt),
     updatedAt: normalizeDate(data.updatedAt),
-  };
+  } as User & { applicantProfile?: unknown };
 };
 
 /**

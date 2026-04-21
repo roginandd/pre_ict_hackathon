@@ -9,6 +9,7 @@ export const APP_ROUTES = {
   login: '/login',
   mockInterview: '/mock-interview',
   onboard: '/onboard',
+  profile: '/profile',
   roadmap: '/roadmap',
 } as const
 

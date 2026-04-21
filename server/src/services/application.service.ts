@@ -36,8 +36,9 @@ const PROJECT_ROOT = path.resolve(__dirname, "..", "..");
 const APPLICATIONS_COLLECTION = "jobApplications";
 const JOBS_COLLECTION = "jobPostings";
 
-// Score threshold for automatic accept/reject (binary)
+// Score thresholds for automatic application disposition
 const AUTO_ACCEPT_THRESHOLD = 70;
+const AUTO_REVIEW_THRESHOLD = 50;
 
 // ─────────────────────────────────────────────────────────────
 // Helpers
@@ -293,11 +294,16 @@ export const evaluateApplication = async (
 
   // Get resume text
   let resumeText = "";
+  let candidateProfileText: string | undefined;
   if (resumeSource === "profile") {
-    // Dynamic: build job-tailored resume from user profile
+    // Base profile evaluation on the same applicant profile data surfaced by /me
     const user = await authService.getUserById(userId);
     if (!user) {
       throw ApiError.notFound("User not found");
+    }
+    const applicantProfile = (user as User & { applicantProfile?: unknown }).applicantProfile;
+    if (applicantProfile) {
+      candidateProfileText = JSON.stringify(applicantProfile, null, 2);
     }
     resumeText = buildDynamicResumeText(user, targetJob);
   } else if (resumeSource === "uploaded" && resumeUrl) {
@@ -307,7 +313,7 @@ export const evaluateApplication = async (
     throw ApiError.badRequest("Invalid resume source");
   }
 
-  return runEvaluation(userId, jobPostingId, targetJob, resumeText);
+  return runEvaluation(userId, jobPostingId, targetJob, resumeText, candidateProfileText);
 };
 
 // ─────────────────────────────────────────────────────────────
@@ -373,28 +379,98 @@ const readUploadedResumeAsText = async (resumeUrl: string): Promise<string> => {
  * This is generated on-the-fly and NOT stored in user data.
  */
 const buildDynamicResumeText = (user: User, targetJob: FirebaseFirestore.DocumentData): string => {
+  const applicantProfile = (user as User & {
+    applicantProfile?: {
+      basicInfo?: { fullName?: string; email?: string; links?: { github?: string; linkedin?: string } }
+      skills?: { technical?: Array<{ name?: string }>; soft?: Array<{ name?: string }> }
+      workExperience?: Array<{
+        jobTitle?: string
+        companyName?: string
+        startDate?: string
+        endDate?: string
+        responsibilities?: string[]
+        toolsAndTechnologiesUsed?: string[]
+      }>
+      education?: Array<{ degree?: string; schoolName?: string; yearGraduated?: string }>
+      projects?: Array<{
+        projectTitle?: string
+        description?: string
+        technologiesUsed?: string[]
+        link?: string
+      }>
+    }
+  }).applicantProfile
   const jobSkills = new Set((targetJob.requiredSkills || []).map((s: string) => s.toLowerCase()));
+  const profileTechnicalSkills = applicantProfile?.skills?.technical?.map((skill) => skill.name).filter(Boolean) as string[] | undefined
+  const profileSoftSkills = applicantProfile?.skills?.soft?.map((skill) => skill.name).filter(Boolean) as string[] | undefined
+  const normalizedSkills = user.skills.length > 0 ? user.skills : [...(profileTechnicalSkills ?? []), ...(profileSoftSkills ?? [])]
+  const normalizedExperiences =
+    user.experiences.length > 0
+      ? user.experiences.map((experience) => ({
+          role: experience.role,
+          company: experience.company,
+          period: experience.isCurrent
+            ? `${experience.startMonth} ${experience.startYear} — Present`
+            : `${experience.startMonth} ${experience.startYear} — ${experience.endMonth || ""} ${experience.endYear || ""}`.trim(),
+          description: experience.description,
+          skillsUsed: experience.skillsUsed,
+        }))
+      : (applicantProfile?.workExperience ?? []).map((experience) => ({
+          role: experience.jobTitle || "Experience",
+          company: experience.companyName || "Company",
+          period: `${experience.startDate || "Unknown"} — ${experience.endDate || "Present"}`,
+          description: (experience.responsibilities ?? []).join(" "),
+          skillsUsed: experience.toolsAndTechnologiesUsed ?? [],
+        }))
+  const normalizedEducation =
+    user.education.length > 0
+      ? user.education.map((education) => `${education.institution} — ${education.address} (${education.schoolYear})`)
+      : (applicantProfile?.education ?? []).map(
+          (education) => `${education.schoolName || "School"} — ${education.degree || "Education"} (${education.yearGraduated || "In progress"})`,
+        )
+  const normalizedProjects =
+    user.projects.length > 0
+      ? user.projects.map((project) => ({
+          name: project.name,
+          description: project.description,
+          techStack: project.techStack,
+          link: project.link,
+          highlights: [],
+        }))
+      : (applicantProfile?.projects ?? []).map((project) => ({
+          name: project.projectTitle || "Project",
+          description: project.description || "",
+          techStack: project.technologiesUsed ?? [],
+          link: project.link,
+          highlights: [],
+        }))
 
   // Highlight relevant skills first
-  const relevantSkills = user.skills.filter((s) => jobSkills.has(s.toLowerCase()));
-  const otherSkills = user.skills.filter((s) => !jobSkills.has(s.toLowerCase()));
+  const relevantSkills = normalizedSkills.filter((s) => jobSkills.has(s.toLowerCase()));
+  const otherSkills = normalizedSkills.filter((s) => !jobSkills.has(s.toLowerCase()));
   const orderedSkills = [...relevantSkills, ...otherSkills];
 
-  let text = `**Name:** ${user.name}\n**Email:** ${user.email}\n\n`;
+  const displayName = applicantProfile?.basicInfo?.fullName || user.name
+  const displayEmail = applicantProfile?.basicInfo?.email || user.email
+
+  let text = `**Name:** ${displayName}\n**Email:** ${displayEmail}\n\n`;
 
   text += `### Professional Summary\n`;
-  text += `Results-driven professional with expertise in ${relevantSkills.length > 0 ? relevantSkills.slice(0, 5).join(", ") : orderedSkills.slice(0, 5).join(", ")}. `;
+  text += `Results-driven professional with expertise in ${
+    relevantSkills.length > 0
+      ? relevantSkills.slice(0, 5).join(", ")
+      : orderedSkills.length > 0
+        ? orderedSkills.slice(0, 5).join(", ")
+        : "foundational backend development and project delivery"
+  }. `;
   text += `Seeking the ${targetJob.title} role at ${targetJob.companyName} `;
-  text += `to leverage ${user.experiences.length > 0 ? `${user.experiences.length} role(s) of professional experience` : "technical skills and project work"} `;
+  text += `to leverage ${normalizedExperiences.length > 0 ? `${normalizedExperiences.length} role(s) of professional experience` : "technical skills and project work"} `;
   text += `in ${targetJob.industry || "the tech industry"}.\n\n`;
 
-  if (user.experiences.length > 0) {
+  if (normalizedExperiences.length > 0) {
     text += `### Work Experience\n`;
-    for (const exp of user.experiences) {
-      const period = exp.isCurrent
-        ? `${exp.startMonth} ${exp.startYear} — Present`
-        : `${exp.startMonth} ${exp.startYear} — ${exp.endMonth || ""} ${exp.endYear || ""}`;
-      text += `**${exp.role}** at ${exp.company} (${period})\n`;
+    for (const exp of normalizedExperiences) {
+      text += `**${exp.role}** at ${exp.company} (${exp.period})\n`;
       text += `  ${exp.description}\n`;
       if (exp.skillsUsed.length > 0) {
         text += `  Skills: [${exp.skillsUsed.join(", ")}]\n`;
@@ -405,17 +481,17 @@ const buildDynamicResumeText = (user: User, targetJob: FirebaseFirestore.Documen
 
   text += `### Skills\n[${orderedSkills.join(", ")}]\n\n`;
 
-  if (user.education.length > 0) {
+  if (normalizedEducation.length > 0) {
     text += `### Education\n`;
-    for (const edu of user.education) {
-      text += `${edu.institution} — ${edu.address} (${edu.schoolYear})\n`;
+    for (const edu of normalizedEducation) {
+      text += `${edu}\n`;
     }
     text += "\n";
   }
 
-  if (user.projects && user.projects.length > 0) {
+  if (normalizedProjects.length > 0) {
     text += `### Projects\n`;
-    for (const proj of user.projects) {
+    for (const proj of normalizedProjects) {
       text += `**${proj.name}** — ${proj.description}\n`;
       text += `  Tech: [${proj.techStack.join(", ")}]\n`;
       if (proj.link) text += `  Link: ${proj.link}\n`;
@@ -428,10 +504,14 @@ const buildDynamicResumeText = (user: User, targetJob: FirebaseFirestore.Documen
     }
   }
 
-  if (user.socialLinks) {
+  if (user.socialLinks || applicantProfile?.basicInfo?.links) {
     const links = [];
-    if (user.socialLinks.github) links.push(`GitHub: ${user.socialLinks.github}`);
-    if (user.socialLinks.linkedin) links.push(`LinkedIn: ${user.socialLinks.linkedin}`);
+    if (user.socialLinks?.github || applicantProfile?.basicInfo?.links?.github) {
+      links.push(`GitHub: ${user.socialLinks?.github || applicantProfile?.basicInfo?.links?.github}`);
+    }
+    if (user.socialLinks?.linkedin || applicantProfile?.basicInfo?.links?.linkedin) {
+      links.push(`LinkedIn: ${user.socialLinks?.linkedin || applicantProfile?.basicInfo?.links?.linkedin}`);
+    }
     if (links.length > 0) {
       text += `### Links\n${links.join("\n")}\n`;
     }
@@ -450,7 +530,8 @@ const buildDynamicResumeText = (user: User, targetJob: FirebaseFirestore.Documen
  * 2. Runs AI evaluation against the job
  * 3. Auto-sets status based on score:
  *    - ≥ 70 → "Accepted"
- *    - < 70 → "Rejected"
+ *    - 50-69 → "Under Review"
+ *    - < 50 → "Rejected"
  * 4. Creates the application with evaluation + status
  *
  * Returns both the application and the evaluation.
@@ -483,24 +564,33 @@ export const applyAndEvaluate = async (
 
   // 3. Get resume text
   let resumeText = "";
+  let candidateProfileText: string | undefined;
   if (resumeSource === "uploaded" && resumeUrl) {
     // Use the uploaded PDF
     resumeText = await readUploadedResumeAsText(resumeUrl);
   } else {
-    // Dynamic: build job-tailored resume from user profile data
+    // Base profile evaluation on the same applicant profile data surfaced by /me
     const user = await authService.getUserById(userId);
     if (!user) {
       throw ApiError.notFound("User not found");
+    }
+    const applicantProfile = (user as User & { applicantProfile?: unknown }).applicantProfile;
+    if (applicantProfile) {
+      candidateProfileText = JSON.stringify(applicantProfile, null, 2);
     }
     resumeText = buildDynamicResumeText(user, targetJob);
   }
 
   // 4. Run AI evaluation
-  const evaluation = await runEvaluation(userId, jobPostingId, targetJob, resumeText);
+  const evaluation = await runEvaluation(userId, jobPostingId, targetJob, resumeText, candidateProfileText);
 
-  // 5. Determine auto-status based on score (binary: accept or reject)
+  // 5. Determine auto-status based on score
   const autoStatus: ApplicationStatus =
-    evaluation.overallScore >= AUTO_ACCEPT_THRESHOLD ? "Accepted" : "Rejected";
+    evaluation.overallScore >= AUTO_ACCEPT_THRESHOLD
+      ? "Accepted"
+      : evaluation.overallScore >= AUTO_REVIEW_THRESHOLD
+        ? "Under Review"
+        : "Rejected";
 
   // 6. Create the application with evaluation + auto-status
   const now = new Date();
@@ -546,7 +636,8 @@ const runEvaluation = async (
   userId: string,
   jobPostingId: string,
   targetJob: FirebaseFirestore.DocumentData,
-  resumeText: string
+  resumeText: string,
+  candidateProfileText?: string
 ): Promise<AgentEvaluation> => {
   // Get other jobs for recommendations
   const allJobsSnapshot = await db.collection(JOBS_COLLECTION).get();
@@ -559,7 +650,7 @@ const runEvaluation = async (
     })
     .join("\n");
 
-  const prompt = `## CANDIDATE RESUME
+  const prompt = `${candidateProfileText ? `## CANDIDATE PROFILE (/me)\n${candidateProfileText}\n\n---\n\n` : ""}## CANDIDATE RESUME SNAPSHOT
 ${resumeText}
 
 ---
@@ -580,7 +671,7 @@ ${otherJobs || "No other jobs available."}
 
 ---
 
-Evaluate this candidate's resume against the target job posting. Provide a score, strengths, weaknesses, suggestions, focus areas, and recommend 2-3 alternative jobs from the list above.`;
+Evaluate this candidate against the target job posting. When CANDIDATE PROFILE (/me) is present, treat it as the primary source of truth. Use the resume snapshot as a supporting summary only. Provide a score, strengths, weaknesses, suggestions, focus areas, and recommend 2-3 alternative jobs from the list above.`;
 
   logger.info(`Running AI evaluation for user ${userId} and job ${jobPostingId}`);
 
