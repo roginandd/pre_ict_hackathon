@@ -3,6 +3,7 @@ import { adkRuntime } from "../app/config/adk.js";
 import { BadRequestError } from "../shared/errors/bad-request.error.js";
 import { UsersRepository } from "../features/users/users.repository.js";
 import { jobService } from "./job.service.js";
+import { mvpMatchingService } from "./mvp-matching.service.js";
 
 const usersRepository = new UsersRepository();
 
@@ -30,47 +31,106 @@ export const jobOpportunitySchema = z.object({
   tone: z.string().trim().min(1)
 });
 
-const roadmapItemSchema = z.object({
-  label: z.string().trim().min(1),
-  meta: z.string().trim().optional(),
-  state: z.string().trim().min(1)
-});
-
-const roadmapStageDataSchema = z.object({
-  ctaLabel: z.string().trim().optional(),
-  description: z.string().trim().optional(),
+const weeklyChecklistItemSchema = z.object({
   id: z.string().trim().min(1),
-  items: z.array(roadmapItemSchema).min(1),
-  side: z.string().trim().min(1),
-  status: z.string().trim().min(1),
-  title: z.string().trim().min(1),
+  label: z.string().trim().min(1),
+  notes: z.string().trim().optional(),
+  resourceProvider: z.string().trim().min(1),
+  resourceTitle: z.string().trim().min(1),
+  resourceTopic: z.string().trim().min(1),
+  resourceType: z.string().trim().min(1),
+  resourceUrl: z.string().trim().url()
 });
 
-const roadmapVariantSchema = z.object({
-  completionLabel: z.string().trim().min(1),
-  currentRole: z.string().trim().min(1),
-  insight: z.string().trim().min(1),
-  progressLabel: z.string().trim().min(1),
-  stages: z.array(roadmapStageDataSchema).min(2),
-  targetRole: z.string().trim().min(1)
+const weeklyRoadmapWeekSchema = z.object({
+  checklistItems: z.array(weeklyChecklistItemSchema).min(1),
+  estimatedHours: z.number().int().min(1).max(60),
+  objective: z.string().trim().min(1),
+  title: z.string().trim().min(1),
+  weekNumber: z.number().int().min(1).max(52)
+});
+
+const aiChecklistItemSchema = z.object({
+  label: z.string().trim().min(1),
+  notes: z.string().trim().optional(),
+  resourceTopic: z.string().trim().min(1)
+});
+
+const aiRoadmapWeekSchema = z.object({
+  checklistItems: z.array(aiChecklistItemSchema).min(1),
+  estimatedHours: z.number().int().min(1).max(60),
+  objective: z.string().trim().min(1),
+  title: z.string().trim().min(1),
+  weekNumber: z.number().int().min(1).max(52)
+});
+
+const aiJobOpportunityAssessmentSchema = z.object({
+  estimatedDurationWeeks: z.number().int().min(1).max(52),
+  gaps: z.array(z.string().trim().min(1)).default([]),
+  matchScore: z.number().min(0).max(100),
+  matchedSkills: jobDetailSkillGroupsSchema,
+  missingSkills: jobDetailSkillGroupsSchema,
+  strengths: z.array(z.string().trim().min(1)).default([]),
+  summary: z.string().trim().min(1),
+  weeks: z.array(aiRoadmapWeekSchema).min(1)
 });
 
 export const jobOpportunityAssessmentSchema = z.object({
-  jobId: z.string().trim().min(1),
-  qualified: z.boolean(),
-  matchScore: z.number().min(0).max(100),
-  recommendation: z.enum(["apply_now", "apply_with_minor_improvements", "follow_roadmap_first"]),
-  summary: z.string().trim().min(1),
-  strengths: z.array(z.string().trim().min(1)).default([]),
+  companyName: z.string().trim().min(1),
+  estimatedDurationWeeks: z.number().int().min(1).max(52),
   gaps: z.array(z.string().trim().min(1)).default([]),
+  jobId: z.string().trim().min(1),
+  jobTitle: z.string().trim().min(1),
+  matchScore: z.number().min(0).max(100),
   matchedSkills: jobDetailSkillGroupsSchema,
   missingSkills: jobDetailSkillGroupsSchema,
-  roadmap: roadmapVariantSchema
+  strengths: z.array(z.string().trim().min(1)).default([]),
+  summary: z.string().trim().min(1),
+  weeks: z.array(weeklyRoadmapWeekSchema).min(1)
 });
 
 export type JobOpportunity = z.infer<typeof jobOpportunitySchema>;
 export type JobOpportunityAssessment = z.infer<typeof jobOpportunityAssessmentSchema>;
 export type AssessOpportunityRequest = z.infer<typeof assessOpportunityRequestSchema>;
+
+const slugify = (value: string) =>
+  value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
+const buildChecklistWithResources = async (
+  weeks: z.infer<typeof aiRoadmapWeekSchema>[]
+): Promise<z.infer<typeof weeklyRoadmapWeekSchema>[]> => {
+  return Promise.all(
+    weeks.map(async (week) => {
+      const resourceTopics = week.checklistItems.map((item) => item.resourceTopic);
+      const recommendations = await mvpMatchingService.getLearningRecommendations(resourceTopics, []);
+      const recommendationMap = new Map(
+        recommendations.map((recommendation) => [recommendation.skillOrCertification.toLowerCase(), recommendation])
+      );
+
+      return {
+        ...week,
+        checklistItems: week.checklistItems.map((item, index) => {
+          const recommendation = recommendationMap.get(item.resourceTopic.toLowerCase());
+          return {
+            id: `week-${week.weekNumber}-${index + 1}-${slugify(item.label)}`,
+            label: item.label,
+            notes: item.notes,
+            resourceProvider: recommendation?.provider ?? "Curated Resource",
+            resourceTitle: recommendation?.title ?? `Learn ${item.resourceTopic}`,
+            resourceTopic: item.resourceTopic,
+            resourceType: recommendation?.type ?? "skill",
+            resourceUrl:
+              recommendation?.url ??
+              `https://www.google.com/search?q=${encodeURIComponent(`learn ${item.resourceTopic}`)}`
+          };
+        })
+      };
+    })
+  );
+};
 
 const deriveExperienceHint = (roleLevel?: string): string => {
   if (!roleLevel) {
@@ -165,45 +225,33 @@ export const assessJobOpportunityForUser = async (
 
   const opportunity = await buildJobOpportunityFromJobId(request);
   const applicantProfile = user.applicantProfile;
-  const result = await adkRuntime.runWithTemporaryAgent<JobOpportunityAssessment>({
+  const result = await adkRuntime.runWithTemporaryAgent<z.infer<typeof aiJobOpportunityAssessmentSchema>>({
     agentName: "job-opportunity-assessor",
     userId,
     systemInstruction:
-      "You are a strict career assessment assistant. Use only the applicant profile and job opportunity provided. Do not invent experience, skills, certifications, or qualifications. Return valid JSON only.",
-    prompt: `Assess whether this applicant is qualified for the job opportunity.
+      "You are a career roadmap assistant. Use only the applicant profile and job opportunity provided. Do not invent experience, skills, certifications, or qualifications. Return valid JSON only.",
+    prompt: `Create a weekly learning roadmap that helps this applicant become a stronger fit for the target job opportunity.
 
 Rules:
 - Base the decision only on the provided data.
-- Score from 0 to 100.
-- qualified should be true only when the candidate is reasonably ready to apply now.
-- recommendation meanings:
-  - apply_now: strong fit
-  - apply_with_minor_improvements: close fit, small gaps
-  - follow_roadmap_first: not yet ready
-- Always return roadmap with this shape:
-  {
-    completionLabel,
-    currentRole,
-    insight,
-    progressLabel,
-    targetRole,
-    stages: [
-      {
-        id,
-        title,
-        side,
-        status,
-        description?,
-        ctaLabel?,
-        items: [{ label, meta?, state }]
-      }
-    ]
-  }
-- Include at least 2 stages:
-  - one stage for the qualified path (how to become 100% fit)
-  - one stage for the not-qualified path (how to close the main gaps)
-- Keep roadmap actionable and specific to this job.
-- progressLabel should match matchScore (for example "78% match").
+- Score from 0 to 100 based on current readiness, but keep the roadmap focused on growth.
+- Return a dynamic weekly plan, usually 3 to 8 weeks depending on the size of the gaps.
+- Every week must contain:
+  - a short title
+  - one objective
+  - estimatedHours as an integer
+  - checklistItems with actionable tasks
+- Every checklist item must include:
+  - label
+  - resourceTopic
+  - notes (optional)
+- resourceTopic must be a concrete skill, tool, concept, or certification that can be used to fetch learning materials.
+- Keep the plan practical for a junior or early-career applicant:
+  - count projects, portfolio work, and foundational practice as valid preparation
+  - do not make the roadmap punitive or vague
+- strengths and gaps should stay concise and job-specific.
+- matchedSkills and missingSkills must be grouped under certifications, soft, and technical.
+- Return JSON only.
 
 Applicant Profile:
 ${JSON.stringify(applicantProfile, null, 2)}
@@ -213,16 +261,9 @@ ${JSON.stringify(opportunity, null, 2)}`,
     responseSchema: {
       type: "object",
       properties: {
-        jobId: { type: "string" },
-        qualified: { type: "boolean" },
-        matchScore: { type: "number" },
-        recommendation: {
-          type: "string",
-          enum: ["apply_now", "apply_with_minor_improvements", "follow_roadmap_first"]
-        },
-        summary: { type: "string" },
-        strengths: { type: "array", items: { type: "string" } },
+        estimatedDurationWeeks: { type: "number" },
         gaps: { type: "array", items: { type: "string" } },
+        matchScore: { type: "number" },
         matchedSkills: {
           type: "object",
           properties: {
@@ -241,62 +282,61 @@ ${JSON.stringify(opportunity, null, 2)}`,
           },
           required: ["certifications", "soft", "technical"]
         },
-        roadmap: {
-          type: "object",
-          properties: {
-            completionLabel: { type: "string" },
-            currentRole: { type: "string" },
-            insight: { type: "string" },
-            progressLabel: { type: "string" },
-            targetRole: { type: "string" },
-            stages: {
-              type: "array",
-              items: {
-                type: "object",
-                properties: {
-                  ctaLabel: { type: "string" },
-                  description: { type: "string" },
-                  id: { type: "string" },
-                  items: {
-                    type: "array",
-                    items: {
-                      type: "object",
-                      properties: {
-                        label: { type: "string" },
-                        meta: { type: "string" },
-                        state: { type: "string" }
-                      },
-                      required: ["label", "state"]
-                    }
+        strengths: { type: "array", items: { type: "string" } },
+        summary: { type: "string" },
+        weeks: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              checklistItems: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    label: { type: "string" },
+                    notes: { type: "string" },
+                    resourceTopic: { type: "string" }
                   },
-                  side: { type: "string" },
-                  status: { type: "string" },
-                  title: { type: "string" }
-                },
-                required: ["id", "items", "side", "status", "title"]
-              }
-            }
-          },
-          required: ["completionLabel", "currentRole", "insight", "progressLabel", "stages", "targetRole"]
+                  required: ["label", "resourceTopic"]
+                }
+              },
+              estimatedHours: { type: "number" },
+              objective: { type: "string" },
+              title: { type: "string" },
+              weekNumber: { type: "number" }
+            },
+            required: ["checklistItems", "estimatedHours", "objective", "title", "weekNumber"]
+          }
         }
       },
       required: [
-        "jobId",
-        "qualified",
-        "matchScore",
-        "recommendation",
-        "summary",
-        "strengths",
+        "estimatedDurationWeeks",
         "gaps",
+        "matchScore",
         "matchedSkills",
         "missingSkills",
-        "roadmap"
+        "strengths",
+        "summary",
+        "weeks"
       ]
     }
   });
 
+  const parsed = aiJobOpportunityAssessmentSchema.parse(result);
+  const weeks = await buildChecklistWithResources(parsed.weeks);
+
   return jobOpportunityAssessmentSchema.parse({
-    ...result,
-    jobId: request.jobId
+    companyName: opportunity.company,
+    estimatedDurationWeeks: parsed.estimatedDurationWeeks || weeks.length,
+    gaps: parsed.gaps,
+    jobId: request.jobId,
+    jobTitle: opportunity.title,
+    matchScore: parsed.matchScore,
+    matchedSkills: parsed.matchedSkills,
+    missingSkills: parsed.missingSkills,
+    strengths: parsed.strengths,
+    summary: parsed.summary,
+    weeks
   });
 };

@@ -16,6 +16,7 @@ export const APP_ROUTES = {
 export const STORAGE_KEYS = {
   accessToken: 'pre-ict/access-token',
   finalDecisionDraft: 'pre-ict/final-decision-draft',
+  roadmapChecklist: 'pre-ict/roadmap-checklist',
   startedInterviews: 'pre-ict/started-interviews',
 } as const
 

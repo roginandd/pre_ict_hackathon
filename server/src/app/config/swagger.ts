@@ -789,7 +789,7 @@ const swaggerOptions: swaggerJsdoc.Options = {
           responses: {
             "200": {
               description:
-                "AI qualification assessment with match score, skills analysis, and a roadmap variant that includes both qualified and not-qualified paths"
+                "AI weekly learning roadmap with match score, skills analysis, estimated duration, and per-week checklist items with learning resources"
             },
             "400": { description: "Invalid payload, missing applicant profile, or job posting not found" },
             "401": { description: "Unauthorized" }

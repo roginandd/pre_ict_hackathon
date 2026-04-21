@@ -1,53 +1,19 @@
-import {
-  ArrowRight,
-  Check,
-  CheckCircle2,
-  Sparkles,
-  Target,
-  UserRound,
-} from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { CheckCheck, CheckCircle2, Clock3, ExternalLink, Sparkles, Target } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 import { AuthenticatedNavbar } from '@/components/shared/authenticated-navbar'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { LoadingState } from '@/components/ui/loading-state'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Separator } from '@/components/ui/separator'
+import { Skeleton } from '@/components/ui/skeleton'
 import { useAuth } from '@/features/auth/auth-context'
 import { apiClient, extractApiData, getApiErrorMessage } from '@/lib/axios'
-import { APP_ROUTES } from '@/lib/constants'
+import { APP_ROUTES, STORAGE_KEYS } from '@/lib/constants'
 import { cn } from '@/lib/utils'
-
-type RoadmapItemState = 'done' | 'active' | 'locked'
-type RoadmapStageStatus = 'completed' | 'in-progress' | 'locked'
-type RoadmapStageSide = 'left' | 'right'
-
-interface RoadmapItem {
-  label: string
-  meta?: string
-  state: RoadmapItemState
-}
-
-interface RoadmapStageData {
-  ctaLabel?: string
-  description?: string
-  id: string
-  items: RoadmapItem[]
-  side: RoadmapStageSide
-  status: RoadmapStageStatus
-  title: string
-}
-
-interface RoadmapVariant {
-  completionLabel: string
-  currentRole: string
-  insight: string
-  progressLabel: string
-  stages: RoadmapStageData[]
-  targetRole: string
-}
 
 interface SkillGroups {
   certifications: string[]
@@ -55,25 +21,37 @@ interface SkillGroups {
   technical: string[]
 }
 
-interface AssessmentResponse {
-  jobId: string
-  qualified: boolean
-  matchScore: number
-  recommendation: 'apply_now' | 'apply_with_minor_improvements' | 'follow_roadmap_first'
-  summary: string
-  strengths: string[]
-  gaps: string[]
-  matchedSkills: SkillGroups
-  missingSkills: SkillGroups
-  roadmap: RoadmapVariant
+interface WeeklyChecklistItem {
+  id: string
+  label: string
+  notes?: string
+  resourceProvider: string
+  resourceTitle: string
+  resourceTopic: string
+  resourceType: string
+  resourceUrl: string
 }
 
-interface LearningRecommendation {
-  skillOrCertification: string
+interface WeeklyRoadmapWeek {
+  checklistItems: WeeklyChecklistItem[]
+  estimatedHours: number
+  objective: string
   title: string
-  provider: string
-  url: string
-  type: string
+  weekNumber: number
+}
+
+interface AssessmentResponse {
+  companyName: string
+  estimatedDurationWeeks: number
+  gaps: string[]
+  jobId: string
+  jobTitle: string
+  matchScore: number
+  matchedSkills: SkillGroups
+  missingSkills: SkillGroups
+  strengths: string[]
+  summary: string
+  weeks: WeeklyRoadmapWeek[]
 }
 
 interface JobPostingSummary {
@@ -81,7 +59,6 @@ interface JobPostingSummary {
   companyName: string
   title: string
   roleLevel: string
-  industry: string
 }
 
 interface ApplicationRecord {
@@ -90,16 +67,49 @@ interface ApplicationRecord {
   status: string
 }
 
+type ChecklistStore = Record<string, string[]>
+
+function readChecklistStore(): ChecklistStore {
+  if (typeof window === 'undefined') {
+    return {}
+  }
+
+  try {
+    const rawValue = window.localStorage.getItem(STORAGE_KEYS.roadmapChecklist)
+    if (!rawValue) {
+      return {}
+    }
+
+    const parsed = JSON.parse(rawValue)
+    return parsed && typeof parsed === 'object' ? (parsed as ChecklistStore) : {}
+  } catch {
+    return {}
+  }
+}
+
+function writeChecklistStore(value: ChecklistStore) {
+  if (typeof window === 'undefined') {
+    return
+  }
+
+  window.localStorage.setItem(STORAGE_KEYS.roadmapChecklist, JSON.stringify(value))
+}
+
+function buildChecklistScope(userId: string | undefined, jobId: string) {
+  return `${userId || 'anonymous'}:${jobId}`
+}
+
 export function RoadmapPage() {
-  const { isAuthenticated, isReady } = useAuth()
+  const { isAuthenticated, isReady, user } = useAuth()
   const navigate = useNavigate()
   const [jobs, setJobs] = useState<JobPostingSummary[]>([])
   const [applications, setApplications] = useState<ApplicationRecord[]>([])
   const [selectedJobId, setSelectedJobId] = useState('')
   const [assessment, setAssessment] = useState<AssessmentResponse | null>(null)
-  const [resources, setResources] = useState<LearningRecommendation[]>([])
+  const [checkedItemIds, setCheckedItemIds] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
+  const [isPageLoading, setIsPageLoading] = useState(true)
+  const [isRoadmapLoading, setIsRoadmapLoading] = useState(false)
 
   useEffect(() => {
     if (!isReady) {
@@ -115,17 +125,20 @@ export function RoadmapPage() {
   }, [isAuthenticated, isReady, navigate])
 
   useEffect(() => {
-    if (selectedJobId) {
-      void loadRoadmap(selectedJobId)
-    } else if (applications.length) {
+    if (!selectedJobId) {
       setAssessment(null)
-      setResources([])
-      setIsLoading(false)
+      setCheckedItemIds([])
+      return
     }
-  }, [selectedJobId])
+
+    const scope = buildChecklistScope(user?.id, selectedJobId)
+    const store = readChecklistStore()
+    setCheckedItemIds(store[scope] ?? [])
+    void loadRoadmap(selectedJobId)
+  }, [selectedJobId, user?.id])
 
   const loadRoadmapOptions = async () => {
-    setIsLoading(true)
+    setIsPageLoading(true)
     setError(null)
 
     try {
@@ -146,21 +159,19 @@ export function RoadmapPage() {
 
       if (!appliedJobs.length) {
         setAssessment(null)
-        setResources([])
       }
     } catch (loadError) {
       setError(getApiErrorMessage(loadError))
       setJobs([])
       setApplications([])
       setAssessment(null)
-      setResources([])
     } finally {
-      setIsLoading(false)
+      setIsPageLoading(false)
     }
   }
 
   const loadRoadmap = async (targetJobId: string) => {
-    setIsLoading(true)
+    setIsRoadmapLoading(true)
     setError(null)
 
     try {
@@ -174,218 +185,260 @@ export function RoadmapPage() {
       }
 
       setAssessment(assessmentData)
-
-      const missingSkills = [
-        ...assessmentData.missingSkills.technical,
-        ...assessmentData.missingSkills.soft,
-        ...assessmentData.missingSkills.certifications,
-      ]
-
-      if (missingSkills.length) {
-        const resourcesResponse = await apiClient.post('/jobs/learning-recommendations', {
-          missingSkills: [...assessmentData.missingSkills.technical, ...assessmentData.missingSkills.soft],
-          missingCertifications: assessmentData.missingSkills.certifications,
-        })
-        setResources(
-          extractApiData<{ recommendations: LearningRecommendation[] }>(resourcesResponse.data)?.recommendations ?? [],
-        )
-      } else {
-        setResources([])
-      }
     } catch (loadError) {
       setError(getApiErrorMessage(loadError))
       setAssessment(null)
-      setResources([])
     } finally {
-      setIsLoading(false)
+      setIsRoadmapLoading(false)
     }
   }
 
-  if (isLoading) {
-    return <LoadingState className="page-loader" label="Building roadmap" />
+  const toggleChecklistItem = (itemId: string) => {
+    if (!selectedJobId) {
+      return
+    }
+
+    const scope = buildChecklistScope(user?.id, selectedJobId)
+
+    setCheckedItemIds((current) => {
+      const next = current.includes(itemId) ? current.filter((value) => value !== itemId) : [...current, itemId]
+      const store = readChecklistStore()
+      writeChecklistStore({
+        ...store,
+        [scope]: next,
+      })
+      return next
+    })
   }
 
   const selectedJob = jobs.find((job) => job.id === selectedJobId) ?? null
+  const selectedApplication = applications.find((application) => application.jobPostingId === selectedJobId) ?? null
+  const totalTasks = assessment?.weeks.reduce((count, week) => count + week.checklistItems.length, 0) ?? 0
+  const completedTasks = checkedItemIds.length
+  const completionPercent = totalTasks ? Math.round((completedTasks / totalTasks) * 100) : 0
+  const totalEstimatedHours = assessment?.weeks.reduce((sum, week) => sum + week.estimatedHours, 0) ?? 0
+  const skillGapCount = assessment
+    ? assessment.missingSkills.technical.length +
+      assessment.missingSkills.soft.length +
+      assessment.missingSkills.certifications.length
+    : 0
+
+  const weeklyProgress = useMemo(() => {
+    if (!assessment) {
+      return new Map<number, number>()
+    }
+
+    return new Map(
+      assessment.weeks.map((week) => [
+        week.weekNumber,
+        week.checklistItems.filter((item) => checkedItemIds.includes(item.id)).length,
+      ]),
+    )
+  }, [assessment, checkedItemIds])
+
+  if (isPageLoading && !assessment && jobs.length === 0) {
+    return <LoadingState className="page-loader" label="Building roadmap" />
+  }
 
   return (
-    <div className="min-h-screen bg-[linear-gradient(180deg,#f8fbff_0%,#eef3ff_40%,#f7faff_100%)]">
+    <div className="min-h-screen bg-[radial-gradient(circle_at_top_left,_rgba(56,189,248,0.18),_transparent_34%),linear-gradient(180deg,#f8fbff_0%,#eff6ff_48%,#f8fafc_100%)]">
       <AuthenticatedNavbar />
 
-      <main className="px-4 pb-8 md:px-6 lg:px-8">
-        <div className="mx-auto w-full max-w-7xl">
+      <main className="px-4 pb-10 md:px-6 lg:px-8">
+        <div className="mx-auto flex w-full max-w-7xl flex-col gap-6 py-6">
           {error ? (
-            <Alert className="mt-6" variant="destructive">
+            <Alert variant="destructive">
               <AlertTitle>Roadmap request failed</AlertTitle>
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           ) : null}
 
-          <section className="py-6">
-            <Card className="rounded-[2rem] border-white/70 bg-white/92 shadow-[0_26px_70px_-42px_rgba(37,99,235,0.22)]">
-              <CardHeader>
-                <CardTitle>Select an applied job</CardTitle>
-                <CardDescription>
-                  The roadmap is generated from the job you already applied to.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {jobs.length ? (
-                  <select
-                    className="h-12 w-full rounded-2xl border border-slate-200 bg-white px-4 text-sm text-slate-900"
-                    value={selectedJobId}
-                    onChange={(event) => setSelectedJobId(event.target.value)}
-                  >
-                    {jobs.map((job) => {
-                      const matchingApplication = applications.find((application) => application.jobPostingId === job.id)
-                      return (
-                        <option key={job.id} value={job.id}>
-                          {job.title} • {job.companyName}
-                          {matchingApplication ? ` • ${matchingApplication.status}` : ''}
-                        </option>
-                      )
-                    })}
-                  </select>
-                ) : (
-                  <p className="text-sm text-slate-500">
-                    No applied jobs found yet. Apply to a job first, then return here to view a roadmap.
+          <Card className="overflow-hidden rounded-[2rem] border-white/80 bg-white/95 shadow-[0_28px_80px_-42px_rgba(15,23,42,0.22)]">
+            <CardContent className="grid gap-6 p-6 md:grid-cols-[minmax(0,1.2fr)_minmax(300px,0.8fr)] md:p-8">
+              <div className="space-y-5">
+                <div className="space-y-3">
+                  <Badge className="rounded-full bg-cyan-50 px-4 py-1.5 text-[0.72rem] font-bold uppercase tracking-[0.18em] text-cyan-700">
+                    Weekly roadmap
+                  </Badge>
+                  <h1 className="text-4xl font-black tracking-[-0.05em] text-slate-950 md:text-5xl">
+                    Turn one applied job into a week-by-week learning plan.
+                  </h1>
+                  <p className="max-w-2xl text-sm leading-7 text-slate-600 md:text-base">
+                    Pick an applied job, follow the weekly checklist, and track what you have already finished. Each
+                    task links directly to the learning material it is based on.
                   </p>
+                </div>
+
+                {jobs.length ? (
+                  <div className="rounded-[1.6rem] border border-slate-200 bg-slate-50/90 p-4">
+                    <p className="mb-3 text-sm font-semibold text-slate-900">Applied job</p>
+                    <Select onValueChange={setSelectedJobId} value={selectedJobId}>
+                      <SelectTrigger className="w-full" disabled={isRoadmapLoading}>
+                        <SelectValue placeholder="Select an applied job" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {jobs.map((job) => {
+                          const matchingApplication = applications.find((application) => application.jobPostingId === job.id)
+                          return (
+                            <SelectItem key={job.id} value={job.id}>
+                              {job.title} - {job.companyName}
+                              {matchingApplication ? ` - ${matchingApplication.status}` : ''}
+                            </SelectItem>
+                          )
+                        })}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                ) : (
+                  <Alert>
+                    <AlertTitle>No applied jobs yet</AlertTitle>
+                    <AlertDescription>Apply to a job first, then return here to generate its roadmap.</AlertDescription>
+                  </Alert>
                 )}
-              </CardContent>
-            </Card>
-          </section>
+              </div>
 
-          {assessment ? (
-            <section className="flex-1 py-6">
-              <div className="flex flex-col gap-6">
-                <Card className="overflow-hidden rounded-[2rem] border-white/70 bg-white/92 shadow-[0_26px_70px_-42px_rgba(37,99,235,0.22)]">
-                  <CardContent className="relative grid gap-6 p-6 md:grid-cols-[minmax(0,1fr)_auto] md:items-center md:p-8">
-                    <div className="pointer-events-none absolute -right-20 -top-16 size-56 rounded-full bg-blue-100/55 blur-3xl" />
+              <div className="rounded-[1.8rem] bg-[linear-gradient(160deg,#082f49_0%,#0369a1_55%,#22d3ee_100%)] p-6 text-white shadow-[0_28px_70px_-36px_rgba(8,47,73,0.55)]">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="space-y-2">
+                    <p className="text-xs font-bold uppercase tracking-[0.18em] text-cyan-100">Current selection</p>
+                    <h2 className="text-2xl font-black tracking-[-0.04em]">
+                      {selectedJob ? selectedJob.title : 'No job selected'}
+                    </h2>
+                    <p className="text-sm text-cyan-50/90">
+                      {selectedJob ? `${selectedJob.companyName} • ${selectedJob.roleLevel}` : 'Select a job to begin.'}
+                    </p>
+                  </div>
+                  <div className="flex size-14 items-center justify-center rounded-2xl bg-white/12">
+                    <Sparkles className="size-6" />
+                  </div>
+                </div>
 
-                    <div className="relative flex items-center gap-5">
-                      <div className="relative">
-                        <div className="flex size-[5.5rem] items-center justify-center rounded-[1.7rem] bg-linear-to-br from-slate-900 via-slate-800 to-blue-700 text-3xl font-black tracking-[-0.06em] text-white shadow-[0_24px_34px_-24px_rgba(37,99,235,0.7)]">
-                          <Target className="size-8" />
-                        </div>
-                        <Badge className="absolute -bottom-2 -right-1 rounded-full bg-blue-600 px-3 py-1 text-[0.65rem] font-black uppercase tracking-[0.16em] text-white">
-                          {assessment.matchScore}% Match
+                <Separator className="my-5 bg-white/15" />
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <SummaryMetric label="Application status" value={selectedApplication?.status || 'Not loaded'} />
+                  <SummaryMetric
+                    label="Progress"
+                    value={
+                      isRoadmapLoading
+                        ? 'Fetching roadmap'
+                        : assessment
+                          ? `${completedTasks}/${totalTasks} tasks`
+                          : jobs.length
+                            ? 'Select a job'
+                            : 'No data'
+                    }
+                  />
+                </div>
+
+                {assessment ? (
+                  <>
+                    <div className="mt-5 h-3 overflow-hidden rounded-full bg-white/15">
+                      <div className="h-full rounded-full bg-white" style={{ width: `${completionPercent}%` }} />
+                    </div>
+                    <p className="mt-3 text-sm font-semibold text-cyan-50">
+                      {completionPercent}% completed across {assessment.estimatedDurationWeeks} weeks
+                    </p>
+                  </>
+                ) : null}
+              </div>
+            </CardContent>
+          </Card>
+
+          {isRoadmapLoading ? <RoadmapLoadingState /> : null}
+
+          {assessment && !isRoadmapLoading ? (
+            <div className="grid gap-6 xl:grid-cols-[minmax(0,1.45fr)_340px]">
+              <div className="space-y-6">
+                <Card className="rounded-[2rem] border-white/80 bg-white/95 shadow-[0_24px_70px_-42px_rgba(15,23,42,0.2)]">
+                  <CardContent className="grid gap-6 p-6 md:grid-cols-[minmax(0,1fr)_260px] md:items-center md:p-8">
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-center gap-3">
+                        <Badge className="rounded-full bg-sky-50 px-4 py-1.5 text-[0.72rem] font-bold uppercase tracking-[0.18em] text-sky-700">
+                          {assessment.companyName}
                         </Badge>
+                        <Badge variant="outline">{assessment.estimatedDurationWeeks} week plan</Badge>
                       </div>
-
-                      <div className="flex min-w-0 flex-col gap-2">
-                        <h1 className="text-3xl font-black tracking-[-0.05em] text-slate-950 md:text-4xl">
-                          {assessment.roadmap.targetRole}
-                        </h1>
-                        <p className="text-base text-slate-500 md:text-lg">
-                          {selectedJob ? `${selectedJob.title} • ${selectedJob.companyName}` : `Job-based roadmap for ${assessment.jobId}`}
-                        </p>
-                        <p className="text-sm text-slate-500">{assessment.roadmap.currentRole}</p>
-                      </div>
+                      <h2 className="text-3xl font-black tracking-[-0.05em] text-slate-950 md:text-4xl">
+                        {assessment.jobTitle}
+                      </h2>
+                      <p className="max-w-2xl text-sm leading-7 text-slate-600 md:text-base">{assessment.summary}</p>
                     </div>
 
-                    <div className="relative flex min-w-[250px] flex-col gap-3 md:items-end">
-                      <div className="flex items-center gap-2 text-sm font-semibold text-slate-400">
-                        <Target className="size-4 text-blue-600" />
-                        <span>{assessment.roadmap.completionLabel}</span>
+                    <div className="rounded-[1.6rem] border border-sky-100 bg-sky-50 p-5">
+                      <p className="text-xs font-bold uppercase tracking-[0.16em] text-sky-700">Learning target</p>
+                      <div className="mt-3 flex items-end gap-2">
+                        <span className="text-5xl font-black tracking-[-0.08em] text-slate-950">{assessment.matchScore}</span>
+                        <span className="pb-2 text-lg font-semibold text-slate-500">/100</span>
                       </div>
-                      <div className="h-4 w-full overflow-hidden rounded-full bg-blue-100 md:w-72">
-                        <div className="h-full rounded-full bg-blue-600" style={{ width: `${assessment.matchScore}%` }} />
+                      <div className="mt-4 grid gap-3 text-sm text-slate-600">
+                        <div className="flex items-center gap-2">
+                          <Clock3 className="size-4 text-sky-700" />
+                          <span>{totalEstimatedHours} estimated hours</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Target className="size-4 text-sky-700" />
+                          <span>{skillGapCount} target gaps to improve</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <CheckCheck className="size-4 text-sky-700" />
+                          <span>{completedTasks} tasks finished so far</span>
+                        </div>
                       </div>
-                      <p className="text-sm font-bold text-blue-700">{assessment.roadmap.progressLabel}</p>
                     </div>
                   </CardContent>
                 </Card>
 
-                <div className="relative overflow-hidden rounded-[2rem] border border-white/70 bg-white/35 px-4 py-8 shadow-[0_30px_80px_-54px_rgba(37,99,235,0.2)] backdrop-blur md:px-8 md:py-10">
-                  <div className="absolute bottom-0 left-6 top-0 w-px bg-linear-to-b from-blue-600 from-0% via-blue-600 via-38% to-blue-100 md:left-1/2" />
-
-                  <div className="relative flex flex-col gap-12">
-                    {assessment.roadmap.stages.map((stage: RoadmapStageData) => (
-                      <RoadmapStage key={stage.id} stage={stage} />
-                    ))}
-                  </div>
-
-                  <Card className="mt-6 overflow-hidden rounded-[2rem] border-transparent bg-linear-to-r from-blue-700 via-blue-600 to-sky-500 text-white shadow-[0_32px_70px_-40px_rgba(37,99,235,0.65)]">
-                    <CardContent className="relative flex flex-col gap-8 p-8 lg:flex-row lg:items-center lg:justify-between">
-                      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_top_left,rgba(255,255,255,0.18),transparent_38%)]" />
-
-                      <div className="relative flex max-w-2xl flex-col gap-4">
-                        <Badge className="w-fit rounded-full bg-white/14 px-4 py-1.5 text-[0.68rem] font-bold uppercase tracking-[0.24em] text-white">
-                          <Sparkles className="mr-1 size-3.5" />
-                          AI Readiness Insight
-                        </Badge>
-                        <div className="flex flex-col gap-2">
-                          <h2 className="text-3xl font-black tracking-[-0.04em]">
-                            {assessment.qualified ? 'You are close to applying now.' : 'Close the gaps before applying.'}
-                          </h2>
-                          <p className="text-sm leading-7 text-blue-50/90">{assessment.roadmap.insight}</p>
-                          <p className="text-sm leading-7 text-blue-50/90">{assessment.summary}</p>
-                        </div>
-                      </div>
-
-                      <div className="relative flex w-full max-w-sm flex-col gap-3">
-                        <Button className="h-12 rounded-2xl bg-white text-base font-semibold text-blue-700 hover:bg-blue-50">
-                          Recommendation: {assessment.recommendation.replaceAll('_', ' ')}
-                        </Button>
-                        <Button
-                          className="h-12 rounded-2xl border-white/24 bg-white/10 text-base font-semibold text-white hover:bg-white/18"
-                          variant="outline"
-                        >
-                          Missing skills: {assessment.gaps.length}
-                        </Button>
-                      </div>
-                    </CardContent>
-                  </Card>
-                </div>
-
-                <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(320px,0.95fr)]">
-                  <InfoPanel
-                    items={assessment.strengths}
-                    title="Current strengths"
-                    emptyLabel="No strengths were returned by the assessment."
-                  />
-                  <InfoPanel
-                    items={assessment.gaps}
-                    title="Primary gaps"
-                    emptyLabel="No gaps were returned by the assessment."
-                  />
-                </div>
-
-                <Card className="rounded-[2rem] border-white/70 bg-white/92 shadow-[0_26px_70px_-42px_rgba(37,99,235,0.22)]">
-                  <CardHeader>
-                    <CardTitle>Learning resources</CardTitle>
-                    <CardDescription>
-                      Resource links are derived from the selected job&apos;s missing skills and certifications.
+                <Card className="rounded-[2rem] border-white/80 bg-white/95 shadow-[0_24px_70px_-42px_rgba(15,23,42,0.2)]">
+                  <CardHeader className="p-7 pb-4">
+                    <CardTitle className="text-2xl font-black tracking-[-0.04em] text-slate-950">
+                      Weekly checklist timeline
+                    </CardTitle>
+                    <CardDescription className="text-sm leading-7 text-slate-500">
+                      Work through each week in order. Check items off as you complete them.
                     </CardDescription>
                   </CardHeader>
-                  <CardContent className="grid gap-4">
-                    {resources.length ? (
-                      resources.map((resource: LearningRecommendation) => (
-                        <a
-                          className="rounded-[1.4rem] border border-slate-200 bg-white p-5 transition-colors hover:border-blue-200 hover:bg-blue-50/40"
-                          href={resource.url}
-                          key={`${resource.skillOrCertification}-${resource.url}`}
-                          rel="noreferrer"
-                          target="_blank"
-                        >
-                          <div className="flex items-start justify-between gap-4">
-                            <div className="space-y-1">
-                              <p className="text-sm font-semibold uppercase tracking-[0.16em] text-blue-700">
-                                {resource.skillOrCertification}
-                              </p>
-                              <h3 className="text-lg font-bold tracking-[-0.03em] text-slate-950">{resource.title}</h3>
-                              <p className="text-sm text-slate-500">{resource.provider}</p>
-                            </div>
-                            <ArrowRight className="mt-1 size-4 shrink-0 text-blue-700" />
-                          </div>
-                        </a>
-                      ))
-                    ) : (
-                      <p className="text-sm text-slate-500">No additional resource links were needed for this roadmap.</p>
-                    )}
+                  <CardContent className="space-y-5 p-7 pt-2">
+                    {assessment.weeks.map((week) => (
+                      <WeekCard
+                        checkedItemIds={checkedItemIds}
+                        completedCount={weeklyProgress.get(week.weekNumber) ?? 0}
+                        key={week.weekNumber}
+                        onToggleItem={toggleChecklistItem}
+                        week={week}
+                      />
+                    ))}
                   </CardContent>
                 </Card>
               </div>
-            </section>
+
+              <div className="space-y-6">
+                <Card className="rounded-[2rem] border-white/80 bg-[linear-gradient(160deg,#0f172a_0%,#1d4ed8_100%)] text-white shadow-[0_28px_80px_-42px_rgba(29,78,216,0.5)]">
+                  <CardHeader className="p-7 pb-4">
+                    <CardTitle className="text-2xl font-black tracking-[-0.04em]">Progress snapshot</CardTitle>
+                    <CardDescription className="text-blue-50/90">
+                      A quick read of where this roadmap stands right now.
+                    </CardDescription>
+                  </CardHeader>
+                  <CardContent className="grid gap-4 p-7 pt-2">
+                    <SummaryMetric label="Completed" value={`${completedTasks} tasks`} />
+                    <SummaryMetric label="Remaining" value={`${Math.max(totalTasks - completedTasks, 0)} tasks`} />
+                    <SummaryMetric label="Weeks mapped" value={`${assessment.weeks.length}`} />
+                  </CardContent>
+                </Card>
+
+                <InsightPanel
+                  emptyLabel="No strengths were returned by the assessment."
+                  items={assessment.strengths}
+                  title="What already helps"
+                />
+                <InsightPanel
+                  emptyLabel="No gap summary was returned by the assessment."
+                  items={assessment.gaps}
+                  title="What to focus on"
+                />
+              </div>
+            </div>
           ) : null}
         </div>
       </main>
@@ -393,7 +446,202 @@ export function RoadmapPage() {
   )
 }
 
-function InfoPanel({
+function RoadmapLoadingState() {
+  return (
+    <div className="grid gap-6 xl:grid-cols-[minmax(0,1.45fr)_340px]">
+      <div className="space-y-6">
+        <Card className="rounded-[2rem] border-white/80 bg-white/95 shadow-[0_24px_70px_-42px_rgba(15,23,42,0.2)]">
+          <CardContent className="grid gap-6 p-6 md:grid-cols-[minmax(0,1fr)_260px] md:items-center md:p-8">
+            <div className="space-y-4">
+              <div className="flex gap-3">
+                <Skeleton className="h-8 w-28 rounded-full" />
+                <Skeleton className="h-8 w-32 rounded-full" />
+              </div>
+              <Skeleton className="h-12 w-3/4 rounded-2xl" />
+              <Skeleton className="h-5 w-full rounded-full" />
+              <Skeleton className="h-5 w-2/3 rounded-full" />
+            </div>
+            <div className="rounded-[1.6rem] border border-sky-100 bg-sky-50 p-5">
+              <Skeleton className="h-4 w-28 rounded-full" />
+              <Skeleton className="mt-4 h-14 w-24 rounded-2xl" />
+              <div className="mt-4 space-y-3">
+                <Skeleton className="h-4 w-full rounded-full" />
+                <Skeleton className="h-4 w-4/5 rounded-full" />
+                <Skeleton className="h-4 w-3/5 rounded-full" />
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="rounded-[2rem] border-white/80 bg-white/95 shadow-[0_24px_70px_-42px_rgba(15,23,42,0.2)]">
+          <CardHeader className="p-7 pb-4">
+            <CardTitle className="text-2xl font-black tracking-[-0.04em] text-slate-950">Fetching roadmap</CardTitle>
+            <CardDescription className="text-sm leading-7 text-slate-500">
+              Generating the weekly learning checklist for the selected job.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-5 p-7 pt-2">
+            {Array.from({ length: 3 }).map((_, index) => (
+              <Card className="overflow-hidden rounded-[1.8rem] border-slate-200 bg-slate-50/90 shadow-none" key={index}>
+                <CardContent className="grid gap-5 p-5 md:grid-cols-[110px_minmax(0,1fr)] md:p-6">
+                  <div className="flex flex-col gap-3">
+                    <Skeleton className="h-28 w-full rounded-[1.5rem]" />
+                    <Skeleton className="h-8 w-full rounded-full" />
+                  </div>
+                  <div className="space-y-4">
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="w-full space-y-3">
+                        <Skeleton className="h-9 w-1/2 rounded-2xl" />
+                        <Skeleton className="h-4 w-full rounded-full" />
+                        <Skeleton className="h-4 w-4/5 rounded-full" />
+                      </div>
+                      <Skeleton className="h-8 w-20 rounded-full" />
+                    </div>
+                    <div className="space-y-3">
+                      {Array.from({ length: 3 }).map((_, taskIndex) => (
+                        <div className="rounded-[1.4rem] border border-slate-200 bg-white p-4" key={taskIndex}>
+                          <div className="flex items-start gap-4">
+                            <Skeleton className="h-10 w-10 rounded-full" />
+                            <div className="w-full space-y-3">
+                              <Skeleton className="h-5 w-3/4 rounded-full" />
+                              <Skeleton className="h-4 w-full rounded-full" />
+                              <Skeleton className="h-4 w-2/3 rounded-full" />
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </CardContent>
+        </Card>
+      </div>
+
+      <div className="space-y-6">
+        <Card className="rounded-[2rem] border-white/80 bg-[linear-gradient(160deg,#0f172a_0%,#1d4ed8_100%)] text-white shadow-[0_28px_80px_-42px_rgba(29,78,216,0.5)]">
+          <CardHeader className="p-7 pb-4">
+            <CardTitle className="text-2xl font-black tracking-[-0.04em]">Loading progress</CardTitle>
+            <CardDescription className="text-blue-50/90">
+              Waiting for the weekly checklist and resource mapping to finish.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4 p-7 pt-2">
+            <SummaryMetric label="Status" value="Fetching roadmap" />
+            <SummaryMetric label="Weeks mapped" value="Calculating" />
+            <SummaryMetric label="Tasks" value="Preparing" />
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  )
+}
+
+function WeekCard({
+  checkedItemIds,
+  completedCount,
+  onToggleItem,
+  week,
+}: {
+  checkedItemIds: string[]
+  completedCount: number
+  onToggleItem: (itemId: string) => void
+  week: WeeklyRoadmapWeek
+}) {
+  const totalItems = week.checklistItems.length
+  const isCompleted = completedCount === totalItems
+
+  return (
+    <Card className="overflow-hidden rounded-[1.8rem] border-slate-200 bg-slate-50/90 shadow-none">
+      <CardContent className="grid gap-5 p-5 md:grid-cols-[110px_minmax(0,1fr)] md:p-6">
+        <div className="flex flex-col gap-3">
+          <div className="rounded-[1.5rem] bg-slate-950 px-4 py-5 text-white">
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-slate-300">Week</p>
+            <p className="mt-2 text-4xl font-black tracking-[-0.08em]">{week.weekNumber}</p>
+          </div>
+          <Badge
+            className={cn(
+              'justify-center rounded-full px-3 py-1 text-xs font-bold uppercase tracking-[0.16em]',
+              isCompleted ? 'bg-emerald-50 text-emerald-700' : 'bg-sky-50 text-sky-700',
+            )}
+          >
+            {completedCount}/{totalItems} done
+          </Badge>
+        </div>
+
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="space-y-2">
+              <h3 className="text-2xl font-black tracking-[-0.04em] text-slate-950">{week.title}</h3>
+              <p className="max-w-2xl text-sm leading-7 text-slate-600">{week.objective}</p>
+            </div>
+            <Badge variant="outline">{week.estimatedHours} hrs</Badge>
+          </div>
+
+          <div className="space-y-3">
+            {week.checklistItems.map((item) => {
+              const isChecked = checkedItemIds.includes(item.id)
+
+              return (
+                <div
+                  className={cn(
+                    'rounded-[1.4rem] border border-slate-200 bg-white p-4 transition-colors',
+                    isChecked && 'border-emerald-200 bg-emerald-50/70',
+                  )}
+                  key={item.id}
+                >
+                  <div className="flex items-start gap-4">
+                    <button
+                      aria-label={isChecked ? `Mark ${item.label} as incomplete` : `Mark ${item.label} as complete`}
+                      className={cn(
+                        'mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-full border transition-colors',
+                        isChecked
+                          ? 'border-emerald-300 bg-emerald-500 text-white'
+                          : 'border-slate-300 bg-slate-50 text-slate-500 hover:border-sky-300 hover:text-sky-700',
+                      )}
+                      onClick={() => onToggleItem(item.id)}
+                      type="button"
+                    >
+                      <CheckCircle2 className="size-5" />
+                    </button>
+
+                    <div className="min-w-0 flex-1 space-y-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className={cn('font-semibold text-slate-900', isChecked && 'text-emerald-900 line-through')}>
+                          {item.label}
+                        </p>
+                        <Badge className="rounded-full bg-slate-100 text-slate-600 hover:bg-slate-100">
+                          {item.resourceType}
+                        </Badge>
+                      </div>
+
+                      {item.notes ? <p className="text-sm text-slate-500">{item.notes}</p> : null}
+
+                      <a
+                        className="inline-flex items-center gap-2 text-sm font-semibold text-sky-700 transition-colors hover:text-sky-900"
+                        href={item.resourceUrl}
+                        rel="noreferrer"
+                        target="_blank"
+                      >
+                        <span>
+                          {item.resourceTitle} · {item.resourceProvider}
+                        </span>
+                        <ExternalLink className="size-4" />
+                      </a>
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+function InsightPanel({
   emptyLabel,
   items,
   title,
@@ -403,7 +651,7 @@ function InfoPanel({
   title: string
 }) {
   return (
-    <Card className="rounded-[2rem] border-white/70 bg-white/92 shadow-[0_26px_70px_-42px_rgba(37,99,235,0.22)]">
+    <Card className="rounded-[2rem] border-white/80 bg-white/95 shadow-[0_24px_70px_-42px_rgba(15,23,42,0.2)]">
       <CardHeader>
         <CardTitle>{title}</CardTitle>
       </CardHeader>
@@ -412,7 +660,7 @@ function InfoPanel({
           <ul className="space-y-3 text-sm leading-7 text-slate-600">
             {items.map((item) => (
               <li className="flex gap-3" key={item}>
-                <span className="mt-2 size-2 shrink-0 rounded-full bg-blue-500" />
+                <span className="mt-2 size-2 shrink-0 rounded-full bg-sky-500" />
                 <span>{item}</span>
               </li>
             ))}
@@ -425,116 +673,11 @@ function InfoPanel({
   )
 }
 
-interface RoadmapStageProps {
-  stage: RoadmapStageData
-}
-
-function RoadmapStage({ stage }: RoadmapStageProps) {
-  const isLeft = stage.side === 'left'
-  const isLocked = stage.status === 'locked'
-
+function SummaryMetric({ label, value }: { label: string; value: string }) {
   return (
-    <div className="relative grid gap-5 md:grid-cols-2 md:gap-16">
-      <div className={cn('hidden md:block', isLeft ? 'order-2' : 'order-1')}>
-        {!isLeft ? <StageNumberPill dimmed={isLocked} id={stage.id} /> : <div className="h-full" />}
-      </div>
-
-      <div
-        className={cn(
-          'relative order-2 pl-12 md:pl-0',
-          isLeft ? 'md:order-1 md:pr-12' : 'md:order-2 md:pl-12',
-        )}
-      >
-        <div className="absolute left-1 top-6 flex size-8 items-center justify-center rounded-full bg-white shadow-md md:hidden">
-          <span className="text-xs font-bold text-blue-700">{stage.id}</span>
-        </div>
-
-        <Card
-          className={cn(
-            'rounded-[1.7rem] border-white/70 bg-white/90 shadow-[0_24px_50px_-32px_rgba(15,23,42,0.16)]',
-            isLocked && 'bg-white/75',
-          )}
-        >
-          <CardHeader className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <Badge className={StageBadgeClassname(stage.status)}>{stage.status.replace('-', ' ')}</Badge>
-              {stage.ctaLabel ? (
-                <Button className="h-9 rounded-full px-4 text-sm" variant="outline">
-                  {stage.ctaLabel}
-                </Button>
-              ) : null}
-            </div>
-            <div className="space-y-2">
-              <CardTitle className="text-2xl font-black tracking-[-0.04em] text-slate-950">{stage.title}</CardTitle>
-              {stage.description ? <CardDescription className="text-sm leading-7 text-slate-500">{stage.description}</CardDescription> : null}
-            </div>
-          </CardHeader>
-
-          <CardContent className="space-y-3">
-            {stage.items.map((item) => (
-              <div
-                className={cn(
-                  'flex items-start gap-3 rounded-[1.2rem] border border-slate-200 bg-slate-50/80 px-4 py-3',
-                  item.state === 'active' && 'border-blue-100 bg-blue-50/80',
-                )}
-                key={`${stage.id}-${item.label}`}
-              >
-                <div
-                  className={cn(
-                    'mt-1 flex size-8 shrink-0 items-center justify-center rounded-full',
-                    item.state === 'done' && 'bg-emerald-100 text-emerald-600',
-                    item.state === 'active' && 'bg-blue-100 text-blue-600',
-                    item.state === 'locked' && 'bg-slate-200 text-slate-500',
-                  )}
-                >
-                  {item.state === 'done' ? <CheckCircle2 className="size-4" /> : item.state === 'active' ? <Target className="size-4" /> : <Check className="size-4" />}
-                </div>
-                <div className="min-w-0">
-                  <p className="font-semibold text-slate-900">{item.label}</p>
-                  {item.meta ? <p className="mt-1 text-sm text-slate-500">{item.meta}</p> : null}
-                </div>
-              </div>
-            ))}
-          </CardContent>
-
-          <CardFooter className="flex items-center justify-between border-t border-slate-100 pt-5 text-sm text-slate-500">
-            <span className="inline-flex items-center gap-2">
-              <UserRound className="size-4 text-blue-600" />
-              {isLocked ? 'Locked until earlier steps are complete' : 'Aligned to your target job'}
-            </span>
-            <span className="font-semibold text-blue-700">Stage {stage.id}</span>
-          </CardFooter>
-        </Card>
-      </div>
-
-      <div className={cn('hidden md:flex md:items-start', isLeft ? 'order-1 justify-end' : 'order-2 justify-start')}>
-        {isLeft ? <StageNumberPill dimmed={isLocked} id={stage.id} /> : <div className="h-full" />}
-      </div>
+    <div className="rounded-[1.3rem] border border-white/20 bg-white/10 p-4">
+      <p className="text-xs font-bold uppercase tracking-[0.16em] text-blue-50/80">{label}</p>
+      <p className="mt-2 text-lg font-bold tracking-[-0.03em] text-white">{value}</p>
     </div>
   )
-}
-
-function StageNumberPill({ dimmed, id }: { dimmed?: boolean; id: string }) {
-  return (
-    <div
-      className={cn(
-        'flex h-12 w-12 items-center justify-center rounded-full border border-blue-100 bg-white text-sm font-black tracking-[0.16em] text-blue-700 shadow-[0_16px_35px_-25px_rgba(37,99,235,0.4)]',
-        dimmed && 'border-slate-200 text-slate-400',
-      )}
-    >
-      {id}
-    </div>
-  )
-}
-
-function StageBadgeClassname(status: RoadmapStageStatus) {
-  if (status === 'completed') {
-    return 'rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold uppercase tracking-[0.18em] text-emerald-700'
-  }
-
-  if (status === 'in-progress') {
-    return 'rounded-full bg-blue-50 px-3 py-1 text-xs font-bold uppercase tracking-[0.18em] text-blue-700'
-  }
-
-  return 'rounded-full bg-slate-100 px-3 py-1 text-xs font-bold uppercase tracking-[0.18em] text-slate-500'
 }
