@@ -1,13 +1,21 @@
+import { useState } from 'react'
 import {
   ArrowRight,
   BriefcaseBusiness,
   Building2,
+  CircleAlert,
+  CircleCheckBig,
   Clock3,
+  GraduationCap,
   Layers3,
   MapPin,
+  Route,
+  ShieldCheck,
   Sparkles,
+  SquareTerminal,
   WalletCards,
 } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 
 import { AuthenticatedNavbar } from '@/components/shared/authenticated-navbar'
 import { Badge } from '@/components/ui/badge'
@@ -19,6 +27,9 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
+import { Dialog } from '@/components/ui/dialog'
+import { jobOpportunities, type JobOpportunity } from '@/features/dashboard/lib/job-opportunities'
+import { APP_ROUTES } from '@/lib/constants'
 
 const stats = [
   { label: 'Applied', tone: 'text-blue-600', value: '24' },
@@ -26,50 +37,18 @@ const stats = [
   { label: 'Offers', tone: 'text-emerald-600', value: '2' },
 ]
 
-const opportunities = [
-  {
-    company: 'Stripe',
-    experience: '5+ yrs exp',
-    location: 'Remote',
-    match: '98%',
-    salary: '$165k - $210k',
-    schedule: 'Full-time',
-    title: 'Senior Product Engineer',
-    tone: 'from-slate-950 via-slate-900 to-slate-700',
-  },
-  {
-    company: 'Airbnb',
-    experience: '8+ yrs exp',
-    location: 'San Francisco, CA',
-    match: '94%',
-    salary: '$190k - $245k',
-    schedule: 'Hybrid',
-    title: 'Staff Frontend Architect',
-    tone: 'from-rose-700 via-rose-600 to-orange-500',
-  },
-  {
-    company: 'Figma',
-    experience: '6+ yrs exp',
-    location: 'New York, NY',
-    match: '89%',
-    salary: '$150k - $200k',
-    schedule: 'On-site',
-    title: 'Design Systems Lead',
-    tone: 'from-slate-950 via-sky-700 to-cyan-400',
-  },
-  {
-    company: 'Linear',
-    experience: '4+ yrs exp',
-    location: 'Remote',
-    match: '86%',
-    salary: '$170k - $220k',
-    schedule: 'Full-time',
-    title: 'Infrastructure Engineer',
-    tone: 'from-slate-950 via-slate-800 to-slate-500',
-  },
-]
-
 export function DashboardPage() {
+  const [selectedOpportunity, setSelectedOpportunity] = useState<JobOpportunity | null>(null)
+  const [screeningOpportunity, setScreeningOpportunity] = useState<JobOpportunity | null>(null)
+  const navigate = useNavigate()
+  const screening = screeningOpportunity ? getResumeScreening(screeningOpportunity) : null
+
+  const handleCreateRoadmap = (opportunity: JobOpportunity) => {
+    const roadmapType = getRoadmapType(opportunity.title)
+    setScreeningOpportunity(null)
+    navigate(`${APP_ROUTES.roadmap}?roadmap=${roadmapType}`)
+  }
+
   return (
     <div className="min-h-screen bg-[linear-gradient(180deg,#f8fbff_0%,#eef4ff_45%,#f7faff_100%)]">
       <AuthenticatedNavbar />
@@ -117,7 +96,7 @@ export function DashboardPage() {
           </section>
 
           <section className="grid gap-6 lg:grid-cols-2">
-            {opportunities.map((opportunity) => (
+            {jobOpportunities.map((opportunity) => (
               <Card
                 key={opportunity.title}
                 className="rounded-[1.9rem] border-white/70 bg-white/92 shadow-[0_24px_70px_-44px_rgba(37,99,235,0.24)] backdrop-blur"
@@ -148,20 +127,26 @@ export function DashboardPage() {
                     </div>
 
                     <div className="flex flex-wrap gap-x-6 gap-y-3 text-sm text-slate-500">
-                      <JobMeta icon={WalletCards} text={opportunity.salary} />
                       <JobMeta icon={Clock3} text={opportunity.schedule} />
                       <JobMeta icon={BriefcaseBusiness} text={opportunity.experience} />
+                      <JobMeta icon={MapPin} text={opportunity.location} />
                     </div>
+
+                    <p className="text-sm leading-7 text-slate-600">{opportunity.overview}</p>
 
                     <div className="flex flex-wrap gap-3 pt-1">
                       <Button
                         className="h-12 flex-1 rounded-2xl border border-blue-200 bg-white text-base font-semibold text-blue-700 hover:bg-blue-50"
+                        onClick={() => setSelectedOpportunity(opportunity)}
                         variant="outline"
                       >
                         View Details
                       </Button>
-                      <Button className="h-12 flex-1 rounded-2xl text-base font-semibold shadow-[0_14px_24px_-16px_rgba(37,99,235,0.8)]">
-                        Start Mock Interview
+                      <Button
+                        className="h-12 flex-1 rounded-2xl text-base font-semibold shadow-[0_14px_24px_-16px_rgba(37,99,235,0.8)]"
+                        onClick={() => setScreeningOpportunity(opportunity)}
+                      >
+                        Apply Job
                       </Button>
                     </div>
                   </div>
@@ -227,8 +212,98 @@ export function DashboardPage() {
           </section>
         </div>
       </main>
+
+      <Dialog
+        className="max-h-[min(90vh,860px)] w-[min(100%,860px)] overflow-hidden"
+        description={selectedOpportunity?.overview}
+        footer={
+          <div className="flex w-full flex-col gap-3 sm:flex-row sm:justify-end">
+            <Button onClick={() => setSelectedOpportunity(null)} variant="outline">
+              Close
+            </Button>
+            <Button>Start Mock Interview</Button>
+          </div>
+        }
+        onClose={() => setSelectedOpportunity(null)}
+        open={selectedOpportunity !== null}
+        title={selectedOpportunity?.title ?? 'Job details'}
+      >
+        {selectedOpportunity ? <JobDetails opportunity={selectedOpportunity} /> : null}
+      </Dialog>
+
+      <Dialog
+        className="max-h-[min(94vh,860px)] w-[min(100%,1280px)] overflow-hidden"
+        description={
+          screeningOpportunity
+            ? `AI resume screening for ${screeningOpportunity.title} before mock interview access.`
+            : undefined
+        }
+        footer={
+          screeningOpportunity && screening ? (
+            <div className="flex w-full flex-col gap-3 sm:flex-row sm:justify-end">
+              <Button onClick={() => setScreeningOpportunity(null)} variant="outline">
+                Close
+              </Button>
+              <Button onClick={() => handleCreateRoadmap(screeningOpportunity)} variant="outline">
+                Create Role Roadmap
+                <Route data-icon="inline-end" />
+              </Button>
+              {screening.passed ? (
+                <Button>Start Mock Interview</Button>
+              ) : null}
+            </div>
+          ) : undefined
+        }
+        onClose={() => setScreeningOpportunity(null)}
+        open={screeningOpportunity !== null}
+        title={screeningOpportunity?.title ? `${screeningOpportunity.title} Resume Score` : 'AI Resume Score'}
+      >
+        {screeningOpportunity && screening ? (
+          <ResumeScreeningResult opportunity={screeningOpportunity} screening={screening} />
+        ) : null}
+      </Dialog>
     </div>
   )
+}
+
+type RoadmapType = 'cybersecurity' | 'product-design' | 'software-engineering'
+
+interface ResumeScreening {
+  focusAreas: string[]
+  gaps: string[]
+  passed: boolean
+  score: number
+}
+
+function getRoadmapType(title: string): RoadmapType {
+  const normalized = title.toLowerCase()
+
+  if (
+    normalized.includes('soc') ||
+    normalized.includes('cybersecurity') ||
+    normalized.includes('penetration')
+  ) {
+    return 'cybersecurity'
+  }
+
+  if (normalized.includes('ui/ux') || normalized.includes('designer')) {
+    return 'product-design'
+  }
+
+  return 'software-engineering'
+}
+
+function getResumeScreening(opportunity: JobOpportunity): ResumeScreening {
+  const baseScore = Number.parseInt(opportunity.match, 10)
+  const certificationLift = Math.min(opportunity.requiredSkills.certifications.length * 2, 4)
+  const score = Math.max(68, Math.min(98, baseScore - 7 + certificationLift))
+
+  return {
+    focusAreas: opportunity.requiredSkills.technical.slice(0, 4),
+    gaps: opportunity.qualifications.slice(0, 3),
+    passed: score >= 82,
+    score,
+  }
 }
 
 interface GoalRowProps {
@@ -257,6 +332,202 @@ function JobMeta({ icon: Icon, text }: JobMetaProps) {
     <div className="flex items-center gap-2">
       <Icon className="size-4" />
       <span>{text}</span>
+    </div>
+  )
+}
+
+interface ResumeScreeningResultProps {
+  opportunity: JobOpportunity
+  screening: ResumeScreening
+}
+
+function ResumeScreeningResult({ opportunity, screening }: ResumeScreeningResultProps) {
+  return (
+    <div className="space-y-6">
+      <div className="grid gap-4 md:grid-cols-[220px_minmax(0,1fr)]">
+        <div className="rounded-[1.7rem] border border-blue-100 bg-linear-to-br from-blue-600 to-blue-500 p-5 text-white shadow-[0_24px_44px_-30px_rgba(37,99,235,0.75)]">
+          <p className="text-xs font-bold uppercase tracking-[0.24em] text-blue-100">Resume Score</p>
+          <div className="mt-4 flex items-end gap-2">
+            <span className="text-6xl font-black tracking-[-0.08em]">{screening.score}</span>
+            <span className="pb-2 text-lg font-semibold text-blue-100">/ 100</span>
+          </div>
+          <Badge className="mt-4 rounded-full bg-white/14 px-3 py-1.5 text-xs font-bold uppercase tracking-[0.18em] text-white">
+            {screening.passed ? 'Passed' : 'Needs work'}
+          </Badge>
+        </div>
+
+        <div className="rounded-[1.7rem] border border-slate-200 bg-white p-5">
+          <div className="flex items-start gap-3">
+            <div
+              className={`mt-0.5 flex size-10 shrink-0 items-center justify-center rounded-2xl ${
+                screening.passed ? 'bg-emerald-50 text-emerald-600' : 'bg-amber-50 text-amber-600'
+              }`}
+            >
+              {screening.passed ? (
+                <CircleCheckBig className="size-5" />
+              ) : (
+                <CircleAlert className="size-5" />
+              )}
+            </div>
+            <div className="space-y-2">
+              <h3 className="text-lg font-bold tracking-[-0.03em] text-slate-950">
+                {screening.passed
+                  ? 'Your resume cleared the AI readiness check.'
+                  : 'Your resume needs more alignment before interview practice.'}
+              </h3>
+              <p className="text-sm leading-7 text-slate-600">
+                {screening.passed
+                  ? `The resume is well aligned for ${opportunity.title}. You can proceed to the mock interview now or generate a role-specific roadmap to sharpen weaker areas first.`
+                  : `The resume is not yet strong enough for ${opportunity.title}. Generate a roadmap for this role, improve the highlighted gaps, then retry the mock interview.`}
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <section className="space-y-3">
+        <SectionHeading icon={Sparkles} title="Strongest Matches" />
+        <div className="rounded-[1.4rem] border border-slate-200 bg-white p-5">
+          <div className="flex flex-wrap gap-2">
+            {screening.focusAreas.map((focusArea) => (
+              <Badge
+                className="rounded-full border border-emerald-100 bg-emerald-50 px-3 py-1.5 text-sm font-medium text-emerald-700"
+                key={focusArea}
+                variant="outline"
+              >
+                {focusArea}
+              </Badge>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="space-y-3">
+        <SectionHeading icon={GraduationCap} title="Improve Before Interview" />
+        <DetailList items={screening.gaps} />
+      </section>
+    </div>
+  )
+}
+
+interface JobDetailsProps {
+  opportunity: JobOpportunity
+}
+
+function JobDetails({ opportunity }: JobDetailsProps) {
+  return (
+    <div className="dashboard-job-details space-y-6">
+      <div className="rounded-[1.6rem] border border-blue-100 bg-blue-50/70 p-5">
+        <div className="flex flex-wrap items-center gap-3">
+          <Badge className="rounded-full bg-white px-3 py-1.5 text-sm font-semibold text-slate-700">
+            {opportunity.company}
+          </Badge>
+          <Badge className="rounded-full bg-white px-3 py-1.5 text-sm font-semibold text-slate-700">
+            {opportunity.schedule}
+          </Badge>
+          <Badge className="rounded-full bg-white px-3 py-1.5 text-sm font-semibold text-slate-700">
+            {opportunity.location}
+          </Badge>
+        </div>
+      </div>
+
+      <section className="space-y-3">
+        <SectionHeading icon={BriefcaseBusiness} title="Job Title" />
+        <div className="rounded-[1.4rem] border border-slate-200 bg-white px-5 py-4 text-base font-semibold text-slate-900">
+          {opportunity.title}
+        </div>
+      </section>
+
+      <section className="space-y-4">
+        <SectionHeading icon={SquareTerminal} title="Required Skills" />
+        <SkillGroup label="Technical" skills={opportunity.requiredSkills.technical} />
+        <SkillGroup label="Soft" skills={opportunity.requiredSkills.soft} />
+        <SkillGroup
+          emptyLabel="No certifications specified"
+          label="Certifications"
+          skills={opportunity.requiredSkills.certifications}
+        />
+      </section>
+
+      {opportunity.responsibilities?.length ? (
+        <section className="space-y-3">
+          <SectionHeading icon={Layers3} title="Responsibilities" />
+          <DetailList items={opportunity.responsibilities} />
+        </section>
+      ) : null}
+
+      <section className="space-y-3">
+        <SectionHeading icon={GraduationCap} title="Qualifications" />
+        <DetailList items={opportunity.qualifications} />
+      </section>
+    </div>
+  )
+}
+
+interface SectionHeadingProps {
+  icon: typeof BriefcaseBusiness
+  title: string
+}
+
+function SectionHeading({ icon: Icon, title }: SectionHeadingProps) {
+  return (
+    <div className="flex items-center gap-3">
+      <div className="flex size-10 items-center justify-center rounded-2xl bg-blue-50 text-blue-700">
+        <Icon className="size-4.5" />
+      </div>
+      <h3 className="text-lg font-bold tracking-[-0.03em] text-slate-950">{title}</h3>
+    </div>
+  )
+}
+
+interface SkillGroupProps {
+  emptyLabel?: string
+  label: string
+  skills: string[]
+}
+
+function SkillGroup({ emptyLabel = 'Not specified', label, skills }: SkillGroupProps) {
+  return (
+    <div className="rounded-[1.4rem] border border-slate-200 bg-white p-5">
+      <div className="mb-3 flex items-center gap-2">
+        <ShieldCheck className="size-4 text-blue-600" />
+        <p className="text-sm font-semibold uppercase tracking-[0.16em] text-slate-500">{label}</p>
+      </div>
+
+      {skills.length ? (
+        <div className="flex flex-wrap gap-2">
+          {skills.map((skill) => (
+            <Badge
+              key={`${label}-${skill}`}
+              className="rounded-full border border-blue-100 bg-blue-50 px-3 py-1.5 text-sm font-medium text-blue-700"
+              variant="outline"
+            >
+              {skill}
+            </Badge>
+          ))}
+        </div>
+      ) : (
+        <p className="text-sm text-slate-500">{emptyLabel}</p>
+      )}
+    </div>
+  )
+}
+
+interface DetailListProps {
+  items: string[]
+}
+
+function DetailList({ items }: DetailListProps) {
+  return (
+    <div className="rounded-[1.4rem] border border-slate-200 bg-white p-5">
+      <ul className="space-y-3 text-sm leading-7 text-slate-600">
+        {items.map((item) => (
+          <li className="flex gap-3" key={item}>
+            <span className="mt-2 size-2 shrink-0 rounded-full bg-blue-500" />
+            <span>{item}</span>
+          </li>
+        ))}
+      </ul>
     </div>
   )
 }

@@ -2,7 +2,9 @@ import { Navigate, type RouteObject } from 'react-router-dom'
 import { LoginPage } from '@/features/auth/pages/login-page'
 import { DashboardPage } from '@/features/dashboard/pages/dashboard-page'
 import { LandingPage } from '@/features/landing/pages/landing-page'
+import { MockInterviewPage } from '@/features/mock-interview/pages/mock-interview-page'
 import { OnboardingPage } from '@/features/onboarding/pages/onboarding-page'
+import { RoadmapPage } from '@/features/roadmap/pages/roadmap-page'
 import { APP_ROUTES } from '@/lib/constants'
 
 export const appRoutes: RouteObject[] = [
@@ -21,6 +23,14 @@ export const appRoutes: RouteObject[] = [
   {
     element: <DashboardPage />,
     path: APP_ROUTES.dashboard,
+  },
+  {
+    element: <MockInterviewPage />,
+    path: APP_ROUTES.mockInterview,
+  },
+  {
+    element: <RoadmapPage />,
+    path: APP_ROUTES.roadmap,
   },
   {
     element: <Navigate replace to={APP_ROUTES.login} />,

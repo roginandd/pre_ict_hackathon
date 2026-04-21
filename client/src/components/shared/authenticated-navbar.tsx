@@ -7,7 +7,10 @@ import { APP_ROUTES } from '@/lib/constants'
 import { cn } from '@/lib/utils'
 import { authService } from '@/services/auth-service'
 
-const navItems = [{ label: 'Jobs', to: APP_ROUTES.dashboard }] as const
+const navItems = [
+  { label: 'Jobs', to: APP_ROUTES.dashboard },
+  { label: 'Roadmap', to: APP_ROUTES.roadmap },
+] as const
 
 export function AuthenticatedNavbar() {
   const [isMenuOpen, setIsMenuOpen] = useState(false)
