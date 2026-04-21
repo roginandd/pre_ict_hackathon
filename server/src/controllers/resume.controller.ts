@@ -4,11 +4,32 @@
 // Handles resume generation, PDF download, HR review,
 // resume persistence, and file uploads.
 // ─────────────────────────────────────────────────────────────
+import fs from "node:fs/promises";
 import type { Request, Response, NextFunction } from "express";
 import { resumeService } from "../services/resume.service.js";
 import { mvpMatchingService } from "../services/mvp-matching.service.js";
 import { ApiError } from "../utils/ApiError.js";
 import type { AuthenticatedRequest } from "../types/index.js";
+import { firestore } from "../app/config/firebase.js";
+
+const parseBooleanInput = (value: unknown, defaultValue = false): boolean => {
+  if (typeof value === "boolean") {
+    return value;
+  }
+
+  if (typeof value === "string") {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === "true" || normalized === "1") {
+      return true;
+    }
+
+    if (normalized === "false" || normalized === "0") {
+      return false;
+    }
+  }
+
+  return defaultValue;
+};
 
 /**
  * POST /api/v1/resume/generate
@@ -151,7 +172,8 @@ export const getSavedResume = async (
 
 /**
  * POST /api/v1/resume/upload
- * Protected — uploads a PDF resume file. File comes via multer middleware.
+ * Protected — uploads a PDF resume file, extracts its text, and returns
+ * a structured applicant profile for the matching system.
  */
 export const uploadResume = async (
   req: Request,
@@ -159,18 +181,73 @@ export const uploadResume = async (
   next: NextFunction
 ): Promise<void> => {
   try {
+    const { uid } = (req as AuthenticatedRequest).user;
     const file = req.file;
+    const { useAiCertNormalization } = req.body ?? {};
 
     if (!file) {
       throw ApiError.badRequest("No file uploaded. Please upload a PDF file.");
     }
 
     const resumeUrl = resumeService.getUploadedResumeUrl(file.filename);
+    const pdfBuffer = await fs.readFile(file.path);
+    const extractedText = await resumeService.extractTextFromPdf(pdfBuffer);
+
+    if (!extractedText.trim()) {
+      throw ApiError.badRequest("Uploaded resume PDF contained no extractable text.");
+    }
+
+    const extraction = await mvpMatchingService.extractApplicantProfile({
+      userId: uid,
+      resumeText: extractedText,
+      useAiCertNormalization: parseBooleanInput(useAiCertNormalization, true)
+    });
+    const now = new Date().toISOString();
+
+    await firestore.collection("users").doc(uid).set(
+      {
+        applicantProfile: extraction.candidateProfile,
+        latestResumeUpload: {
+          resumeUrl,
+          originalFileName: file.originalname,
+          mimeType: file.mimetype,
+          size: file.size,
+          extractedText,
+          source: extraction.source,
+          normalizedByAi: extraction.normalizedByAi,
+          uploadedAt: now
+        },
+        updatedAt: now
+      },
+      { merge: true }
+    );
+
+    const uploadDocRef = firestore.collection("uploads").doc();
+    await uploadDocRef.set({
+      userId: uid,
+      category: "resume",
+      resumeUrl,
+      source: extraction.source,
+      normalizedByAi: extraction.normalizedByAi,
+      extractedText,
+      candidateProfile: extraction.candidateProfile,
+      mimeType: file.mimetype,
+      originalFileName: file.originalname,
+      size: file.size,
+      uploadedAt: now,
+      createdAt: now,
+      updatedAt: now
+    });
 
     res.status(200).json({
       success: true,
-      message: "Resume uploaded successfully",
-      data: { resumeUrl },
+      message: "Resume uploaded, extracted, and saved successfully",
+      data: {
+        uploadId: uploadDocRef.id,
+        resumeUrl,
+        extractedText,
+        ...extraction
+      },
     });
   } catch (error) {
     next(error);
@@ -206,7 +283,7 @@ export const extractProfile = async (
       userId: uid,
       resumeText,
       resumeUrl,
-      useAiCertNormalization: Boolean(useAiCertNormalization)
+      useAiCertNormalization: parseBooleanInput(useAiCertNormalization)
     });
 
     res.status(200).json({

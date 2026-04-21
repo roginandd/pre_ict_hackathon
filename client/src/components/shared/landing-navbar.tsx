@@ -15,13 +15,13 @@ export function LandingNavbar() {
   const activeHash = location.hash
 
   return (
-    <header className="sticky top-0 z-30 px-2 py-3 md:px-4">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 rounded-[1.45rem] border border-border/60 bg-white/88 px-4 py-3 shadow-[0_20px_46px_-28px_rgba(44,87,164,0.22)] backdrop-blur-xl md:px-6">
+    <header className="sticky top-0 z-50 px-2 py-3 md:px-4">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 rounded-[1.45rem] border border-border/60 bg-white/92 px-4 py-3 shadow-[0_20px_46px_-28px_rgba(37,99,235,0.18)] backdrop-blur-xl supports-[backdrop-filter]:bg-white/80 md:px-6">
         <Link className="flex items-center gap-3 text-slate-900" to="/">
           <span className="flex size-9 items-center justify-center rounded-xl border border-primary/12 bg-primary/8 text-primary">
             <Sparkles className="size-4" />
           </span>
-          <span className="text-2xl font-semibold tracking-tight">InterviewAI</span>
+          <span className="text-2xl font-semibold tracking-tight">Concordia</span>
         </Link>
 
         <nav aria-label="Primary" className="hidden items-center gap-3 md:flex">
@@ -33,10 +33,10 @@ export function LandingNavbar() {
                 key={href}
                 aria-current={isActive ? "page" : undefined}
                 className={cn(
-                  "rounded-full px-5 py-2 text-base font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-200",
+                  "rounded-full px-5 py-2 text-base font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/25",
                   isActive
-                    ? "bg-blue-600 !text-white shadow-[0_14px_28px_-18px_rgba(37,99,235,0.75)] hover:bg-blue-500 hover:!text-white focus-visible:!text-white"
-                    : "text-slate-700 hover:bg-blue-100 hover:text-slate-950"
+                    ? "bg-primary !text-white shadow-[0_14px_28px_-18px_rgba(37,99,235,0.55)] hover:bg-primary/92 hover:!text-white focus-visible:!text-white"
+                    : "text-slate-700 hover:bg-primary/8 hover:text-slate-950"
                 )}
                 href={href}
               >
@@ -48,7 +48,7 @@ export function LandingNavbar() {
 
         <Button
           asChild
-          className="h-12 rounded-2xl border border-blue-600/10 bg-blue-600 px-8 text-lg font-bold !text-white shadow-[0_18px_34px_-20px_rgba(37,99,235,0.9)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-500 hover:!text-white focus-visible:!text-white focus-visible:ring-blue-200"
+          className="h-12 rounded-2xl border border-primary/10 bg-primary px-8 text-lg font-bold !text-white shadow-[0_18px_34px_-20px_rgba(37,99,235,0.55)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-primary/92 hover:!text-white focus-visible:!text-white focus-visible:ring-primary/25"
           size="lg"
           variant="unstyled"
         >

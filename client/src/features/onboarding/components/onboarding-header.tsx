@@ -9,7 +9,7 @@ export function OnboardingHeader() {
     <header className="sticky top-0 z-50 border-b border-slate-200/70 bg-white/85 backdrop-blur-xl">
       <div className="mx-auto flex w-full max-w-7xl items-center justify-between gap-6 px-6 py-4 md:px-8">
         <Link className="text-2xl font-bold tracking-[-0.05em] text-slate-950" to="/">
-          InterviewAI
+          Concordia
         </Link>
 
         <nav aria-label="Primary" className="hidden items-center gap-8 md:flex">

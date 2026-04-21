@@ -1,4 +1,4 @@
-export type UploadCategory = "image" | "document";
+export type UploadCategory = "image" | "document" | "resume";
 
 export type UploadRecord = {
   id: string;

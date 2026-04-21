@@ -18,12 +18,11 @@ export function HeroSection() {
         </Badge>
 
         <h1 className="mt-8 max-w-4xl text-4xl font-black leading-[1.08] tracking-[-0.05em] text-slate-900 md:text-6xl">
-          Master Your Next Career Move with <span className="text-primary">Precision AI</span>
+          Beyong <span className="text-primary"> Job Matching</span>
         </h1>
 
         <p className="mt-6 max-w-2xl text-base leading-7 text-slate-500 md:text-lg">
-          Clarity through expansiveness. Experience a calm, focused environment designed to refine
-          your interview skills through realistic simulations and expert feedback.
+         Where every skill finds its place
         </p>
 
         <Card className="mt-11 w-full max-w-3xl rounded-[1.7rem] border-white/70 bg-white/72 shadow-[0_22px_70px_-34px_rgba(55,104,191,0.28)] backdrop-blur-xl">

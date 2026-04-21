@@ -15,11 +15,81 @@ import {
 import { Dialog } from '@/components/ui/dialog'
 import { LoadingState } from '@/components/ui/loading-state'
 import { useAuth } from '@/features/auth/auth-context'
-import { getApiErrorMessage } from '@/lib/axios'
+import { extractApiData, getApiErrorMessage } from '@/lib/axios'
 import { APP_ROUTES } from '@/lib/constants'
 import { apiClient } from '@/lib/axios'
 
 const ACCEPTED_FILE_TYPES = ['application/pdf']
+
+interface ApplicantProfile {
+  additionalInfo?: {
+    awardsOrAchievements?: string[]
+    languagesSpoken?: string[]
+    trainingsOrWorkshops?: string[]
+  }
+  basicInfo: {
+    email: string
+    fullName: string
+    links?: {
+      github?: string
+      linkedin?: string
+      portfolio?: string
+    }
+    location?: string
+    phone?: string
+  }
+  certifications: Array<{
+    dateObtained?: string
+    expiryDate?: string
+    issuingOrganization?: string
+    name: string
+  }>
+  education: Array<{
+    degree: string
+    honorsOrAwards?: string[]
+    schoolName: string
+    yearGraduated?: string
+  }>
+  projects: Array<{
+    description: string
+    link?: string
+    projectTitle: string
+    role?: string
+    technologiesUsed: string[]
+  }>
+  skills: {
+    soft: Array<{
+      name: string
+      rating?: number
+    }>
+    technical: Array<{
+      name: string
+      proficiencyLevel: 'Beginner' | 'Intermediate' | 'Advanced'
+      yearsOfExperience?: number
+    }>
+  }
+  targetJob?: {
+    desiredJobTitles: string[]
+    employmentType?: 'Full-time' | 'Part-time' | 'Contract' | 'Freelance' | 'Internship'
+    preferredWorkSetup?: 'Remote' | 'On-site' | 'Hybrid'
+  }
+  workExperience: Array<{
+    companyName: string
+    endDate?: string
+    jobTitle: string
+    responsibilities: string[]
+    startDate: string
+    toolsAndTechnologiesUsed: string[]
+  }>
+}
+
+interface ResumeUploadResponse {
+  candidateProfile: ApplicantProfile
+  extractedText: string
+  normalizedByAi: boolean
+  resumeUrl: string
+  source: 'pdf' | 'text'
+}
 
 function formatFileSize(size: number) {
   if (size < 1024 * 1024) {
@@ -36,6 +106,7 @@ export function OnboardingUploadBuilder() {
   const [isDragging, setIsDragging] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [isSuccessOpen, setIsSuccessOpen] = useState(false)
+  const [lastExtraction, setLastExtraction] = useState<ResumeUploadResponse | null>(null)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [error, setError] = useState('')
 
@@ -66,15 +137,18 @@ export function OnboardingUploadBuilder() {
 
     try {
       const form = new FormData()
-      form.append('file', selectedFile)
+      form.append('resume', selectedFile)
       form.append('useAiCertNormalization', 'true')
 
-      await apiClient.post('/users/me/applicant-profile/from-resume', form, {
+      const uploadResponse = await apiClient.post('/resume/upload', form, {
         headers: {
           'Content-Type': 'multipart/form-data',
         },
       })
 
+      const extraction = extractApiData<ResumeUploadResponse>(uploadResponse.data)
+
+      setLastExtraction(extraction)
       await refreshUser()
       setIsSuccessOpen(true)
     } catch (submitError) {
@@ -99,7 +173,7 @@ export function OnboardingUploadBuilder() {
           </CardTitle>
           <CardDescription className="max-w-2xl text-base leading-7 text-slate-600">
             Drag a PDF file into the dropzone and let the backend extract your applicant profile
-            using the real onboarding DTO flow.
+            from the uploaded resume, then save that structured profile into your onboarding state.
           </CardDescription>
         </CardHeader>
 
@@ -239,9 +313,17 @@ export function OnboardingUploadBuilder() {
         title="Resume processed"
       >
         <p className="text-sm leading-7 text-slate-600">
-          The uploaded PDF was sent to `/users/me/applicant-profile/from-resume` and your account
-          context was refreshed from the backend.
+          The uploaded PDF was sent to `/resume/upload`, stored with its extracted text in the
+          backend database, and the extracted applicant profile was saved to your account before
+          refreshing your session context.
         </p>
+        {lastExtraction ? (
+          <div className="mt-4 rounded-2xl bg-slate-50 px-4 py-3 text-sm leading-7 text-slate-600">
+            Extracted {lastExtraction.candidateProfile.skills.technical.length} technical skills,{' '}
+            {lastExtraction.candidateProfile.workExperience.length} work experience entries, and{' '}
+            {lastExtraction.candidateProfile.projects.length} projects.
+          </div>
+        ) : null}
       </Dialog>
     </div>
   )

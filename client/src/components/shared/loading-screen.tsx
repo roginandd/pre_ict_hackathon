@@ -27,7 +27,7 @@ export function LoadingScreen({
               </span>
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.22em] text-blue-700">
-                  InterviewAI
+                  Concordia
                 </p>
                 <p className="text-sm text-slate-500">Shared application loading state</p>
               </div>

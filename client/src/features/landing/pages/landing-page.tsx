@@ -12,7 +12,6 @@ import {
 import { Link } from "react-router-dom"
 
 import heroImage from "@/assets/hero.png"
-import Particles from "@/components/Particles"
 import { LandingNavbar } from "@/components/shared/landing-navbar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -25,6 +24,7 @@ import {
 } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { APP_ROUTES } from "@/lib/constants"
+import LiquidEther from "@/components/LiquidEther"
 
 const steps = [
   {
@@ -70,26 +70,29 @@ export function LandingPage() {
     <div className="relative isolate overflow-x-hidden bg-background text-foreground">
       <div className="pointer-events-none absolute inset-0 -z-20 bg-[linear-gradient(180deg,#f6f8ff_0%,#f2f5ff_34%,#ffffff_35%,#ffffff_59%,#eef2ff_60%,#eef2ff_84%,#f9fbff_85%,#f9fbff_100%)]" />
       <div className="pointer-events-none absolute inset-0 -z-10 opacity-55">
-        <Particles
-          alphaParticles
-          cameraDistance={19}
-          className="h-full w-full"
-          moveParticlesOnHover
-          particleBaseSize={70}
-          particleColors={["#d8e2ff", "#adc6ff", "#64a8fe"]}
-          particleCount={110}
-          particleHoverFactor={0.2}
-          particleSpread={7}
-          pixelRatio={1}
-          sizeRandomness={0.8}
-          speed={0.05}
+        <LiquidEther
+          autoDemo
+          autoIntensity={1.8}
+          autoRampDuration={0.6}
+          autoResumeDelay={3000}
+          autoSpeed={0.45}
+          colors={["#dbeafe", "#93c5fd", "#2563eb"]}
+          cursorSize={100}
+          isBounce={false}
+          isViscous
+          iterationsPoisson={32}
+          iterationsViscous={32}
+          mouseForce={20}
+          resolution={0.5}
+          takeoverDuration={0.25}
+          viscous={30}
         />
       </div>
 
       <LandingNavbar />
 
       <main>
-        <section className="px-5 pb-28 pt-28 md:px-8 md:pb-32 md:pt-32">
+        <section className="flex min-h-[calc(100svh-5.5rem)] items-center px-5 pb-16 pt-10 md:min-h-[calc(100svh-6rem)] md:px-8 md:pb-20 md:pt-12">
           <div className="mx-auto flex max-w-5xl flex-col items-center text-center">
             <Badge
               className="rounded-full border border-primary/15 bg-primary/6 px-4 py-1.5 text-[0.55rem] font-semibold uppercase tracking-[0.22em] text-primary"
@@ -99,12 +102,11 @@ export function LandingPage() {
             </Badge>
 
             <h1 className="mt-8 max-w-4xl text-4xl font-black leading-[1.08] tracking-[-0.05em] text-slate-900 md:text-6xl">
-              Master Your Next Career Move with <span className="text-primary">Precision AI</span>
+              Beyond <span className="text-primary">Job Matching</span>
             </h1>
 
             <p className="mt-6 max-w-2xl text-base leading-7 text-slate-500 md:text-lg">
-              Clarity through expansiveness. Experience a calm, focused environment designed to
-              refine your interview skills through realistic simulations and expert feedback.
+              Where every skill finds its place
             </p>
 
             <Card className="mt-11 w-full max-w-3xl rounded-[1.7rem] border-white/70 bg-white/72 shadow-[0_22px_70px_-34px_rgba(55,104,191,0.28)] backdrop-blur-xl">
@@ -121,7 +123,7 @@ export function LandingPage() {
                 <div className="flex flex-col gap-3">
                   <Button
                     asChild
-                    className="group h-12 rounded-xl border border-blue-600/10 bg-blue-600 px-6 text-base font-bold !text-white shadow-[0_18px_34px_-20px_rgba(37,99,235,0.9)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-500 hover:!text-white focus-visible:!text-white focus-visible:ring-blue-200"
+                    className="group h-12 rounded-xl border border-primary/10 bg-primary px-6 text-base font-bold !text-white shadow-[0_18px_34px_-20px_rgba(37,99,235,0.55)] transition-all duration-200 hover:-translate-y-0.5 hover:bg-primary/92 hover:!text-white focus-visible:!text-white focus-visible:ring-primary/25"
                     size="lg"
                     variant="unstyled"
                   >
@@ -142,7 +144,7 @@ export function LandingPage() {
           </div>
         </section>
 
-        <section className="bg-white px-5 py-16 md:px-8 md:py-20" id="features">
+        <section className="scroll-mt-28 bg-white px-5 py-16 md:px-8 md:py-20" id="features">
           <div className="mx-auto max-w-7xl">
             <div className="mb-12 text-center">
               <h2 className="text-3xl font-bold tracking-[-0.04em] text-slate-900 md:text-4xl">
@@ -155,13 +157,13 @@ export function LandingPage() {
               {steps.map(({ description, icon: Icon, step, title }) => (
                 <Card
                   key={title}
-                  className="relative rounded-[1.35rem] border-[#d4ddef] bg-white shadow-[0_10px_22px_-18px_rgba(17,28,45,0.18)]"
+                  className="relative rounded-[1.35rem] border-border/80 bg-white shadow-[0_10px_22px_-18px_rgba(17,28,45,0.18)]"
                 >
                   <span className="absolute -right-1 -top-2 flex size-8 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground shadow-lg">
                     {step}
                   </span>
                   <CardHeader className="items-center gap-5 px-8 pt-8 text-center">
-                    <span className="flex size-14 items-center justify-center rounded-2xl bg-[#dfe9ff] text-primary">
+                    <span className="flex size-14 items-center justify-center rounded-2xl bg-primary/8 text-primary">
                       <Icon className="size-5" />
                     </span>
                     <div className="flex flex-col gap-3">
@@ -179,11 +181,11 @@ export function LandingPage() {
           </div>
         </section>
 
-        <section className="bg-[#eef2ff] px-5 py-12 md:px-8 md:py-14" id="about">
+        <section className="scroll-mt-28 bg-[linear-gradient(180deg,#eef5ff_0%,#f7faff_100%)] px-5 py-12 md:px-8 md:py-14" id="about">
           <div className="mx-auto grid max-w-7xl gap-5 md:grid-cols-4 md:grid-rows-2">
-            <Card className="rounded-[1.5rem] border-[#d4ddef] bg-white md:col-span-2 md:row-span-2">
+            <Card className="rounded-[1.5rem] border-border/80 bg-white md:col-span-2 md:row-span-2">
               <CardHeader className="gap-4 px-8 pt-8">
-                <Badge className="w-fit rounded-full bg-[#e8f0ff] px-3 py-1 text-[0.6rem] uppercase tracking-[0.16em] text-primary" variant="muted">
+                <Badge className="w-fit rounded-full bg-primary/8 px-3 py-1 text-[0.6rem] uppercase tracking-[0.16em] text-primary" variant="muted">
                   Real-time analysis
                 </Badge>
                 <div className="max-w-md">
@@ -199,7 +201,7 @@ export function LandingPage() {
               <CardContent className="px-8 pb-8 pt-5">
                 <div className="overflow-hidden rounded-xl border border-slate-900/10 bg-slate-900">
                   <img
-                    alt="InterviewAI analytics dashboard"
+                    alt="Concordia analytics dashboard"
                     className="h-44 w-full object-cover object-center md:h-52"
                     src={heroImage}
                   />
@@ -207,7 +209,7 @@ export function LandingPage() {
               </CardContent>
             </Card>
 
-            <Card className="rounded-[1.5rem] border-transparent bg-[linear-gradient(135deg,#2d72dc,#2c6fd8)] text-white shadow-[0_28px_50px_-34px_rgba(20,74,170,0.65)] md:col-span-2">
+            <Card className="rounded-[1.5rem] border-transparent bg-[linear-gradient(135deg,#3b82f6,#2563eb)] text-white shadow-[0_28px_50px_-34px_rgba(20,74,170,0.5)] md:col-span-2">
               <CardHeader className="justify-center gap-4 px-8 py-8">
                 <span className="flex size-12 items-center justify-center rounded-full bg-white/12">
                   <Globe className="size-5" />
@@ -224,7 +226,7 @@ export function LandingPage() {
               </CardHeader>
             </Card>
 
-            <Card className="rounded-[1.5rem] border-[#d4ddef] bg-white">
+            <Card className="rounded-[1.5rem] border-border/80 bg-white">
               <CardHeader className="items-center justify-center gap-4 px-6 py-8 text-center">
                 <span className="flex size-10 items-center justify-center rounded-full bg-primary/8 text-primary">
                   <LockKeyhole className="size-4" />
@@ -240,7 +242,7 @@ export function LandingPage() {
               </CardHeader>
             </Card>
 
-            <Card className="rounded-[1.5rem] border-[#d4ddef] bg-white">
+            <Card className="rounded-[1.5rem] border-border/80 bg-white">
               <CardHeader className="items-center justify-center gap-4 px-6 py-8 text-center">
                 <span className="flex size-10 items-center justify-center rounded-full bg-primary/8 text-primary">
                   <Clock3 className="size-4" />
@@ -259,12 +261,12 @@ export function LandingPage() {
         </section>
       </main>
 
-      <footer className="bg-[#f9fbff] px-5 py-14 md:px-8 md:py-16" id="pricing">
+      <footer className="bg-[linear-gradient(180deg,#f9fbff_0%,#f3f8ff_100%)] px-5 py-14 md:px-8 md:py-16" id="pricing">
         <div className="mx-auto max-w-7xl">
           <Separator className="mb-12 bg-border/70" />
           <div className="grid gap-10 md:grid-cols-[1.6fr_repeat(3,1fr)]">
             <div className="max-w-xs">
-              <h3 className="text-lg font-bold tracking-tight text-slate-900">InterviewAI</h3>
+              <h3 className="text-lg font-bold tracking-tight text-slate-900">Concordia</h3>
               <p className="mt-4 text-sm leading-6 text-slate-500">
                 Elevating interview preparation through the power of clarity and artificial
                 intelligence.
@@ -293,7 +295,7 @@ export function LandingPage() {
 
           <Separator className="my-10 bg-border/70" />
           <p className="text-center text-xs text-slate-400">
-            © 2024 InterviewAI. Clarity through Expansiveness.
+            © 2024 Concordia. Clarity through Expansiveness.
           </p>
         </div>
       </footer>
