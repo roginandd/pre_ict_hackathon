@@ -1,6 +1,7 @@
-import { Navigate, type RouteObject } from 'react-router-dom'
+import { type RouteObject } from 'react-router-dom'
 import { LoginPage } from '@/features/auth/pages/login-page'
 import { DashboardPage } from '@/features/dashboard/pages/dashboard-page'
+import { NotFoundPage } from '@/features/not-found/pages/not-found-page'
 import { InterviewAnalysisPage } from '@/features/interview-analysis/pages/interview-analysis-page'
 import { LandingPage } from '@/features/landing/pages/landing-page'
 import { MockInterviewPage } from '@/features/mock-interview/pages/mock-interview-page'
@@ -38,7 +39,7 @@ export const appRoutes: RouteObject[] = [
     path: APP_ROUTES.roadmap,
   },
   {
-    element: <Navigate replace to={APP_ROUTES.login} />,
+    element: <NotFoundPage />,
     path: '*',
   },
 ]
