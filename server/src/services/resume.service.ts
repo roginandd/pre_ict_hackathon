@@ -567,23 +567,25 @@ export const getUploadedResumeUrl = (filename: string): string => {
  * Extracts text from a PDF buffer using pdf-parse.
  */
 export const extractTextFromPdf = async (pdfBuffer: Buffer): Promise<string> => {
-  // pdf-parse CJS/ESM interop: handle nested .default wrappers
   const mod = await import("pdf-parse");
-  const fn =
-    typeof mod === "function"
-      ? mod
-      : typeof (mod as any).default === "function"
-        ? (mod as any).default
-        : typeof (mod as any).default?.default === "function"
-          ? (mod as any).default.default
-          : null;
+  const PDFParseCtor =
+    (mod as { PDFParse?: new (input: { data: Buffer }) => { getText(): Promise<{ text?: string }>; destroy(): Promise<void> } })
+      .PDFParse ??
+    (mod as { default?: { PDFParse?: new (input: { data: Buffer }) => { getText(): Promise<{ text?: string }>; destroy(): Promise<void> } } })
+      .default?.PDFParse;
 
-  if (!fn) {
+  if (!PDFParseCtor) {
     throw new Error(`pdf-parse import failed: module shape is ${JSON.stringify(Object.keys(mod))}`);
   }
 
-  const result = await fn(pdfBuffer);
-  return result.text;
+  const parser = new PDFParseCtor({ data: pdfBuffer });
+
+  try {
+    const result = await parser.getText();
+    return result.text ?? "";
+  } finally {
+    await parser.destroy();
+  }
 };
 
 /**

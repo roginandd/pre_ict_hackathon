@@ -6,6 +6,7 @@
 // ─────────────────────────────────────────────────────────────
 import type { Request, Response, NextFunction } from "express";
 import { resumeService } from "../services/resume.service.js";
+import { mvpMatchingService } from "../services/mvp-matching.service.js";
 import { ApiError } from "../utils/ApiError.js";
 import type { AuthenticatedRequest } from "../types/index.js";
 
@@ -176,6 +177,48 @@ export const uploadResume = async (
   }
 };
 
+/**
+ * POST /api/v1/resume/extract-profile
+ * Protected — extracts a structured applicant profile from pasted text or an uploaded PDF URL.
+ *
+ * Example body for pasted text:
+ * {
+ *   "resumeText": "Juan Dela Cruz\njuan.delacruz@example.com\nBackend Developer with 3 years of experience in Node.js, TypeScript, PostgreSQL, and Docker.\nAWS Certified Cloud Practitioner",
+ *   "useAiCertNormalization": true
+ * }
+ *
+ * Example body for uploaded PDF:
+ * {
+ *   "resumeUrl": "http://localhost:3000/uploads/resumes/sample-resume.pdf",
+ *   "useAiCertNormalization": true
+ * }
+ */
+export const extractProfile = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const { uid } = (req as AuthenticatedRequest).user;
+    const { resumeText, resumeUrl, useAiCertNormalization } = req.body ?? {};
+
+    const result = await mvpMatchingService.extractApplicantProfile({
+      userId: uid,
+      resumeText,
+      resumeUrl,
+      useAiCertNormalization: Boolean(useAiCertNormalization)
+    });
+
+    res.status(200).json({
+      success: true,
+      message: "Applicant profile extracted successfully",
+      data: result
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const resumeController = {
   generate,
   downloadPdf,
@@ -183,4 +226,5 @@ export const resumeController = {
   saveResume,
   getSavedResume,
   uploadResume,
+  extractProfile,
 };

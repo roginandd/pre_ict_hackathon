@@ -1,8 +1,11 @@
 import jwt, { type SignOptions } from "jsonwebtoken";
+import { randomUUID } from "node:crypto";
 import { env } from "../../app/config/env.js";
 import { UsersRepository } from "../users/users.repository.js";
+import type { ApplicantProfile, User } from "../users/users.types.js";
 import type { AuthTokenPayload, OAuthProfile, SessionIdentity } from "./auth.types.js";
 import { UnauthorizedError } from "../../shared/errors/unauthorized.error.js";
+import { BadRequestError } from "../../shared/errors/bad-request.error.js";
 
 export class AuthService {
   constructor(private readonly usersRepository: UsersRepository) {}
@@ -30,6 +33,27 @@ export class AuthService {
     }
 
     return this.usersRepository.findById(identity.id);
+  }
+
+  async signUpFromApplicantProfile(applicantProfile: ApplicantProfile): Promise<{ user: User; accessToken: string }> {
+    const email = applicantProfile.basicInfo.email.trim().toLowerCase();
+    if (!email) {
+      throw new BadRequestError("Extracted applicant profile must include an email for signup");
+    }
+
+    const existing = await this.usersRepository.findByEmail(email);
+    const user = existing
+      ? ((await this.usersRepository.updateApplicantProfile(existing.id, applicantProfile)) ?? existing)
+      : await this.usersRepository.create({
+          googleId: `local:${randomUUID()}`,
+          email,
+          displayName: applicantProfile.basicInfo.fullName.trim() || email.split("@")[0] || "Applicant",
+          applicantProfile
+        });
+
+    const accessToken = this.createAccessToken({ id: user.id });
+
+    return { user, accessToken };
   }
 
   createAccessToken(identity: SessionIdentity) {

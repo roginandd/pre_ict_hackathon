@@ -25,8 +25,8 @@ export const createApp = () => {
   const usersRepository = new UsersRepository();
   const uploadsRepository = new UploadsRepository();
   const storageService = new StorageService();
-  const usersService = new UsersService(usersRepository, storageService, uploadsRepository);
   const authService = new AuthService(usersRepository);
+  const usersService = new UsersService(usersRepository, storageService, uploadsRepository, authService);
   const aiService = new AiService(usersService);
 
   configurePassport(authService);

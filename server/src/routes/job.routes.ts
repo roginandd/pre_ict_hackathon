@@ -15,6 +15,9 @@ import {
   unsaveJob,
   getSavedJobs,
   getJobFilters,
+  getMatches,
+  getLearningRecommendations,
+  assessOpportunity,
 } from "../controllers/job.controller.js";
 import { authenticate, optionalAuthenticate } from "../middleware/auth.js";
 
@@ -28,6 +31,9 @@ router.get("/filters", authenticate, getJobFilters);
 
 // Protected — requires authenticated user with skills
 router.get("/recommendations", authenticate, getRecommendations);
+router.get("/matches", authenticate, getMatches);
+router.post("/learning-recommendations", authenticate, getLearningRecommendations);
+router.post("/assess-opportunity", authenticate, assessOpportunity);
 
 // Protected — get user's saved jobs
 router.get("/saved", authenticate, getSavedJobs);

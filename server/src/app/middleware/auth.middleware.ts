@@ -6,13 +6,13 @@ import { UsersRepository } from "../../features/users/users.repository.js";
 
 const authService = new AuthService(new UsersRepository());
 
-export const requireAuth = (
-  req: Request,
-  _res: Response,
-  next: NextFunction
-) => {
+const attachAuthenticatedUser = (req: Request) => {
+  if (req.user?.id) {
+    return true;
+  }
+
   if (req.isAuthenticated?.() && req.user?.id) {
-    return next();
+    return true;
   }
 
   const authHeader = req.headers.authorization;
@@ -22,14 +22,39 @@ export const requireAuth = (
 
   if (env.SWAGGER_BEARER_TOKEN && bearerToken === env.SWAGGER_BEARER_TOKEN) {
     req.user = { id: env.SWAGGER_BEARER_USER_ID ?? "swagger-dev-user" };
-    return next();
+    return true;
   }
 
-  if (bearerToken) {
-    const identity = authService.verifyAccessToken(bearerToken);
-    req.user = { id: identity.id };
+  if (!bearerToken) {
+    return false;
+  }
+
+  const identity = authService.verifyAccessToken(bearerToken);
+  req.user = { id: identity.id };
+  return true;
+};
+
+export const requireAuth = (
+  req: Request,
+  _res: Response,
+  next: NextFunction
+) => {
+  if (attachAuthenticatedUser(req)) {
     return next();
   }
 
   return next(new UnauthorizedError("Authentication required"));
+};
+
+export const optionalAuth = (
+  req: Request,
+  _res: Response,
+  next: NextFunction
+) => {
+  try {
+    attachAuthenticatedUser(req);
+    return next();
+  } catch (error) {
+    return next(error);
+  }
 };

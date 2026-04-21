@@ -8,6 +8,12 @@ import { jobService } from "../services/job.service.js";
 import { recommendationService } from "../services/recommendation.service.js";
 import { authService } from "../services/auth.service.js";
 import { applicationService } from "../services/application.service.js";
+import { mvpMatchingService } from "../services/mvp-matching.service.js";
+import {
+  assessOpportunityRequestSchema,
+  assessJobOpportunityForUser,
+  type AssessOpportunityRequest
+} from "../services/job-opportunity-assessment.service.js";
 import { ApiError } from "../utils/ApiError.js";
 import type { AuthenticatedRequest, JobPosting } from "../types/index.js";
 
@@ -282,6 +288,106 @@ export const getJobFilters = async (
       success: true,
       message: "Job filters orchestrated successfully",
       data: { filters },
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * GET /api/v1/jobs/matches
+ * Protected — deterministic job matches for the authenticated user's applicant profile.
+ *
+ * Example query:
+ * /api/v1/jobs/matches?topK=10&desiredJobTitle=Backend%20Developer&workSetup=Hybrid&employmentType=Full-time
+ */
+export const getMatches = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const { uid } = (req as AuthenticatedRequest).user;
+    const { topK, desiredJobTitle, workSetup, employmentType } = req.query;
+
+    const matches = await mvpMatchingService.getJobMatchesForUser({
+      userId: uid,
+      topK: topK ? Number(topK) : undefined,
+      desiredJobTitle: desiredJobTitle as string | undefined,
+      workSetup: workSetup as string | undefined,
+      employmentType: employmentType as string | undefined
+    });
+
+    res.status(200).json({
+      success: true,
+      message: `Generated ${matches.length} deterministic matches`,
+      data: { matches }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * POST /api/v1/jobs/learning-recommendations
+ * Protected — returns deterministic learning recommendations for missing skills/certifications.
+ *
+ * Example body:
+ * {
+ *   "missingSkills": ["React", "TypeScript", "Communication"],
+ *   "missingCertifications": ["AWS Certified Cloud Practitioner"]
+ * }
+ */
+export const getLearningRecommendations = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const { missingSkills = [], missingCertifications = [] } = req.body ?? {};
+    if (!Array.isArray(missingSkills) || !Array.isArray(missingCertifications)) {
+      throw ApiError.badRequest("missingSkills and missingCertifications must be arrays");
+    }
+
+    const recommendations = await mvpMatchingService.getLearningRecommendations(
+      missingSkills,
+      missingCertifications
+    );
+
+    res.status(200).json({
+      success: true,
+      message: `Found ${recommendations.length} learning recommendations`,
+      data: { recommendations }
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * POST /api/v1/jobs/assess-opportunity
+ * Protected — uses the authenticated user's applicant profile and AI to assess a job opportunity.
+ *
+ * Body shape:
+ * {
+ *   "jobId": "firestore_job_doc_id",
+ *   "tone": "Professional and growth-oriented"
+ * }
+ */
+export const assessOpportunity = async (
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> => {
+  try {
+    const { uid } = (req as AuthenticatedRequest).user;
+    const request = assessOpportunityRequestSchema.parse(req.body ?? {}) as AssessOpportunityRequest;
+    const assessment = await assessJobOpportunityForUser(uid, request);
+
+    res.status(200).json({
+      success: true,
+      message: "Job opportunity assessed successfully",
+      data: { assessment }
     });
   } catch (error) {
     next(error);

@@ -1,6 +1,6 @@
 import { Router } from "express";
 import multer, { type FileFilterCallback } from "multer";
-import { requireAuth } from "../../app/middleware/auth.middleware.js";
+import { optionalAuth, requireAuth } from "../../app/middleware/auth.middleware.js";
 import { UsersController } from "./users.controller.js";
 import { UsersService } from "./users.service.js";
 import { BadRequestError } from "../../shared/errors/bad-request.error.js";
@@ -42,6 +42,18 @@ const documentUploadMiddleware = createSingleFileUpload(
   "Only PDF, DOC, and DOCX files are allowed"
 );
 
+const resumeApplicantProfileUploadMiddleware = createSingleFileUpload(
+  ["application/pdf"],
+  25 * 1024 * 1024,
+  "Only PDF files are allowed for resume-based profile creation"
+);
+
+const certificateEvidenceUploadMiddleware = createSingleFileUpload(
+  ["application/pdf", "image/jpeg", "image/png", "image/webp"],
+  25 * 1024 * 1024,
+  "Only PDF, JPEG, PNG, and WebP files are allowed for certificate uploads"
+);
+
 export const createUsersRouter = (usersService: UsersService) => {
   const router = Router();
   const controller = new UsersController(usersService);
@@ -61,6 +73,40 @@ export const createUsersRouter = (usersService: UsersService) => {
       next(error);
     }
   });
+
+  router.put("/me/applicant-profile", requireAuth, async (req, res, next) => {
+    try {
+      await controller.updateApplicantProfile(req, res);
+    } catch (error) {
+      next(error);
+    }
+  });
+
+  router.post(
+    "/me/applicant-profile/from-resume",
+    optionalAuth,
+    resumeApplicantProfileUploadMiddleware.single("file"),
+    async (req, res, next) => {
+      try {
+        await controller.createApplicantProfileFromResume(req, res);
+      } catch (error) {
+        next(error);
+      }
+    }
+  );
+
+  router.post(
+    "/me/applicant-profile/manual",
+    optionalAuth,
+    certificateEvidenceUploadMiddleware.single("file"),
+    async (req, res, next) => {
+      try {
+        await controller.createApplicantProfileManually(req, res);
+      } catch (error) {
+        next(error);
+      }
+    }
+  );
 
   router.post("/me/avatar-upload", requireAuth, async (req, res, next) => {
     try {

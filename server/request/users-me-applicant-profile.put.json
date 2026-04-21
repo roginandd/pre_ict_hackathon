@@ -1,0 +1,122 @@
+{
+  "basicInfo": {
+    "fullName": "Juan Dela Cruz",
+    "email": "juan.delacruz@example.com",
+    "phone": "+63 912 345 6789",
+    "location": "Quezon City, Philippines",
+    "links": {
+      "linkedin": "https://www.linkedin.com/in/juandelacruz",
+      "portfolio": "https://juandelacruz.dev",
+      "github": "https://github.com/juandelacruz"
+    }
+  },
+  "targetJob": {
+    "desiredJobTitles": [
+      "Backend Developer",
+      "Full Stack Developer"
+    ],
+    "preferredWorkSetup": "Hybrid",
+    "employmentType": "Full-time"
+  },
+  "skills": {
+    "technical": [
+      {
+        "name": "Node.js",
+        "proficiencyLevel": "Advanced",
+        "yearsOfExperience": 3
+      },
+      {
+        "name": "TypeScript",
+        "proficiencyLevel": "Advanced",
+        "yearsOfExperience": 3
+      },
+      {
+        "name": "PostgreSQL",
+        "proficiencyLevel": "Intermediate",
+        "yearsOfExperience": 2
+      },
+      {
+        "name": "Docker",
+        "proficiencyLevel": "Intermediate",
+        "yearsOfExperience": 1
+      }
+    ],
+    "soft": [
+      {
+        "name": "Communication",
+        "rating": 4
+      },
+      {
+        "name": "Teamwork",
+        "rating": 5
+      },
+      {
+        "name": "Problem Solving",
+        "rating": 5
+      }
+    ]
+  },
+  "certifications": [
+    {
+      "name": "AWS Certified Cloud Practitioner",
+      "issuingOrganization": "Amazon Web Services",
+      "dateObtained": "2024-05"
+    }
+  ],
+  "workExperience": [
+    {
+      "jobTitle": "Backend Developer",
+      "companyName": "Tech Solutions PH",
+      "startDate": "2022-01",
+      "endDate": "2025-03",
+      "responsibilities": [
+        "Built REST APIs with Node.js and Express",
+        "Integrated PostgreSQL for core business workflows",
+        "Worked with frontend developers and QA during sprint delivery"
+      ],
+      "toolsAndTechnologiesUsed": [
+        "Node.js",
+        "Express",
+        "TypeScript",
+        "PostgreSQL",
+        "Docker"
+      ]
+    }
+  ],
+  "education": [
+    {
+      "degree": "BS Information Technology",
+      "schoolName": "Polytechnic University of the Philippines",
+      "yearGraduated": "2024",
+      "honorsOrAwards": [
+        "Dean's Lister"
+      ]
+    }
+  ],
+  "projects": [
+    {
+      "projectTitle": "Job Matching Portal",
+      "description": "Built a web app for matching applicants to jobs using TypeScript and PostgreSQL.",
+      "technologiesUsed": [
+        "React",
+        "TypeScript",
+        "Node.js",
+        "PostgreSQL"
+      ],
+      "role": "Lead Developer",
+      "link": "https://github.com/juandelacruz/job-matching-portal"
+    }
+  ],
+  "additionalInfo": {
+    "languagesSpoken": [
+      "English",
+      "Filipino"
+    ],
+    "trainingsOrWorkshops": [
+      "REST API Design Workshop"
+    ],
+    "awardsOrAchievements": [
+      "Hackathon Finalist 2025"
+    ]
+  }
+}

@@ -1,6 +1,28 @@
 import { firestore } from "../../app/config/firebase.js";
 import { mapUserSnapshot } from "./users.mapper.js";
-import type { CreateUserInput, GoogleProfileInput, User, UpdateMyProfileInput } from "./users.types.js";
+import type {
+  CreateUserInput,
+  GoogleProfileInput,
+  UpsertApplicantProfileInput,
+  User,
+  UpdateMyProfileInput
+} from "./users.types.js";
+
+const stripUndefinedDeep = <T>(value: T): T => {
+  if (Array.isArray(value)) {
+    return value.map((item) => stripUndefinedDeep(item)) as T;
+  }
+
+  if (value && typeof value === "object") {
+    return Object.fromEntries(
+      Object.entries(value)
+        .filter(([, entryValue]) => entryValue !== undefined)
+        .map(([key, entryValue]) => [key, stripUndefinedDeep(entryValue)])
+    ) as T;
+  }
+
+  return value;
+};
 
 export class UsersRepository {
   private readonly collection = firestore.collection("users");
@@ -35,11 +57,53 @@ export class UsersRepository {
       data.avatarUrl = input.avatarUrl;
     }
 
-    await docRef.set(data);
+    if (input.applicantProfile !== undefined) {
+      data.applicantProfile = input.applicantProfile;
+    }
+
+    await docRef.set(stripUndefinedDeep(data));
     return {
       id: docRef.id,
       ...data
     };
+  }
+
+  async upsertStaticUser(input: CreateUserInput & { id: string }): Promise<User> {
+    const now = new Date().toISOString();
+    const existing = await this.findById(input.id);
+    const data: Omit<User, "id"> = {
+      ...(existing ?? {}),
+      googleId: input.googleId,
+      email: input.email,
+      displayName: input.displayName,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now
+    };
+
+    if (input.avatarUrl !== undefined) {
+      data.avatarUrl = input.avatarUrl;
+    }
+
+    if (input.applicantProfile !== undefined) {
+      data.applicantProfile = input.applicantProfile;
+    }
+
+    await this.collection.doc(input.id).set(stripUndefinedDeep(data), { merge: true });
+
+    return {
+      id: input.id,
+      ...data
+    };
+  }
+
+  async findByEmail(email: string): Promise<User | null> {
+    const snapshot = await this.collection.where("email", "==", email).limit(1).get();
+    const firstDoc = snapshot.docs.at(0);
+    if (!firstDoc) {
+      return null;
+    }
+
+    return mapUserSnapshot(firstDoc);
   }
 
   async updateMyProfile(id: string, input: UpdateMyProfileInput): Promise<User | null> {
@@ -59,7 +123,27 @@ export class UsersRepository {
       updated.avatarUrl = nextAvatarUrl;
     }
 
-    await this.collection.doc(id).set(updated, { merge: true });
+    await this.collection.doc(id).set(stripUndefinedDeep(updated), { merge: true });
+
+    return {
+      id,
+      ...updated
+    };
+  }
+
+  async updateApplicantProfile(id: string, applicantProfile: UpsertApplicantProfileInput): Promise<User | null> {
+    const existing = await this.findById(id);
+    if (!existing) {
+      return null;
+    }
+
+    const updated: Omit<User, "id"> = {
+      ...existing,
+      applicantProfile,
+      updatedAt: new Date().toISOString()
+    };
+
+    await this.collection.doc(id).set(stripUndefinedDeep(updated), { merge: true });
 
     return {
       id,
@@ -90,7 +174,7 @@ export class UsersRepository {
       updated.avatarUrl = profile.avatarUrl;
     }
 
-    await this.collection.doc(existing.id).set(updated, { merge: true });
+    await this.collection.doc(existing.id).set(stripUndefinedDeep(updated), { merge: true });
 
     return {
       id: existing.id,

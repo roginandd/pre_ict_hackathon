@@ -32,26 +32,6 @@ export class AuthController {
   async logout(req: Request, res: Response) {
     logoutSchema.parse(req.body ?? {});
 
-    await new Promise<void>((resolve, reject) => {
-      req.logout((error) => {
-        if (error) {
-          reject(error);
-          return;
-        }
-        resolve();
-      });
-    });
-
-    await new Promise<void>((resolve, reject) => {
-      req.session.destroy((error) => {
-        if (error) {
-          reject(error);
-          return;
-        }
-        resolve();
-      });
-    });
-
     res.status(200).json({ data: { ok: true } });
   }
 }

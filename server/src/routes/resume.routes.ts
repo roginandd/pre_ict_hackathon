@@ -52,4 +52,7 @@ router.post("/pdf", authenticate, resumeController.downloadPdf);
 // POST /api/v1/resume/review — HR agent reviews resume against a job
 router.post("/review", authenticate, resumeController.reviewForJob);
 
+// POST /api/v1/resume/extract-profile — Deterministic profile extraction for matching
+router.post("/extract-profile", authenticate, resumeController.extractProfile);
+
 export default router;

@@ -2,6 +2,7 @@ import { Router } from "express";
 import passport from "passport";
 import { AuthService } from "./auth.service.js";
 import { AuthController } from "./auth.controller.js";
+import { requireAuth } from "../../app/middleware/auth.middleware.js";
 
 export const createAuthRouter = (authService: AuthService) => {
   const router = Router();
@@ -33,7 +34,7 @@ export const createAuthRouter = (authService: AuthService) => {
     }
   });
 
-  router.get("/me", async (req, res, next) => {
+  router.get("/me", requireAuth, async (req, res, next) => {
     try {
       await controller.me(req, res);
     } catch (error) {
