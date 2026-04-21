@@ -114,6 +114,9 @@ export function ProfilePage() {
                     <h1 className="text-4xl font-black tracking-[-0.05em] text-slate-950 md:text-5xl">
                       {profile?.basicInfo?.fullName || user.displayName || 'Your profile'}
                     </h1>
+                    <p className="max-w-2xl text-sm leading-7 text-slate-600">
+                      Keep your profile current so your applications, interviews, and roadmap stay aligned with the roles you want.
+                    </p>
                     <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-slate-500">
                       <InlineMeta icon={Mail} text={profile?.basicInfo?.email || user.email} />
                       <InlineMeta icon={MapPin} text={profile?.basicInfo?.location || 'Location not specified'} />
@@ -134,29 +137,29 @@ export function ProfilePage() {
               </CardContent>
             </Card>
 
-            <Card className="rounded-[2rem] border-white/70 bg-linear-to-br from-blue-700 via-blue-600 to-cyan-500 text-white shadow-[0_28px_80px_-36px_rgba(37,99,235,0.45)]">
+            <Card className="rounded-[2rem] border-white/70 bg-white/92 shadow-[0_24px_70px_-44px_rgba(37,99,235,0.24)] backdrop-blur">
               <CardHeader className="p-8 pb-4">
-                <CardTitle className="text-2xl font-black tracking-[-0.04em]">Target Role</CardTitle>
-                <CardDescription className="text-blue-50/90">
-                  This profile snapshot is pulled from your authenticated applicant data.
+                <CardTitle className="text-2xl font-black tracking-[-0.04em] text-slate-950">Target Role</CardTitle>
+                <CardDescription className="text-sm leading-7 text-slate-500">
+                  Your current role preferences and work setup.
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4 p-8 pt-2">
-                <p className="text-base font-semibold text-white">
+                <p className="text-lg font-semibold text-slate-950">
                   {profile?.targetJob?.desiredJobTitles?.length
                     ? profile.targetJob.desiredJobTitles.join(', ')
                     : 'No target job titles yet'}
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {profile?.targetJob?.preferredWorkSetup ? (
-                    <Badge className="bg-white/12 text-white">{profile.targetJob.preferredWorkSetup}</Badge>
+                    <Badge variant="outline">{profile.targetJob.preferredWorkSetup}</Badge>
                   ) : null}
                   {profile?.targetJob?.employmentType ? (
-                    <Badge className="bg-white/12 text-white">{profile.targetJob.employmentType}</Badge>
+                    <Badge variant="outline">{profile.targetJob.employmentType}</Badge>
                   ) : null}
                 </div>
-                <div className="rounded-[1.4rem] border border-white/15 bg-white/10 p-4 text-sm leading-7 text-blue-50/90">
-                  Use onboarding again if you need to refresh or expand the stored applicant profile.
+                <div className="rounded-[1.4rem] border border-slate-200 bg-slate-50/80 p-4 text-sm leading-7 text-slate-600">
+                  Update these preferences whenever your target role or preferred work arrangement changes.
                 </div>
               </CardContent>
             </Card>
@@ -175,7 +178,7 @@ export function ProfilePage() {
                 <ProfileSection
                   icon={Sparkles}
                   title="Technical Skills"
-                  description="Skills currently stored in your applicant profile."
+                  description="Skills currently highlighted in your profile."
                 >
                   <TagList
                     items={
@@ -192,7 +195,7 @@ export function ProfilePage() {
                 <ProfileSection
                   icon={LinkIcon}
                   title="Links and Certifications"
-                  description="Profile links and credentials."
+                  description="Public links and certifications attached to your profile."
                 >
                   <div className="space-y-4">
                     <LinkList
@@ -220,7 +223,7 @@ export function ProfilePage() {
                 <ProfileSection
                   icon={BriefcaseBusiness}
                   title="Work Experience"
-                  description="Experience imported into the applicant profile."
+                  description="Relevant experience listed in your profile."
                 >
                   <TimelineList
                     items={
@@ -240,7 +243,7 @@ export function ProfilePage() {
                 <ProfileSection
                   icon={FolderKanban}
                   title="Projects"
-                  description="Projects captured during onboarding."
+                  description="Projects that support your current applications."
                 >
                   <TimelineList
                     items={
@@ -260,7 +263,7 @@ export function ProfilePage() {
               <ProfileSection
                 icon={GraduationCap}
                 title="Education"
-                description="Academic background from the profile."
+                description="Academic background included in your profile."
               >
                 <TimelineList
                   items={

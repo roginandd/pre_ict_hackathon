@@ -1,6 +1,6 @@
 import { BriefcaseBusiness, LogOut, Sparkles, UserRound } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 
 import { Button } from '@/components/ui/button'
 import { Dialog } from '@/components/ui/dialog'
@@ -10,8 +10,8 @@ import { useAuth } from '@/features/auth/auth-context'
 
 const navItems = [
   { label: 'Jobs', to: APP_ROUTES.dashboard },
+  { label: 'Applied Jobs', to: `${APP_ROUTES.dashboard}#applied-jobs` },
   { label: 'Roadmap', to: APP_ROUTES.roadmap },
-  { label: 'Profile', to: APP_ROUTES.profile },
 ] as const
 
 export function AuthenticatedNavbar() {
@@ -60,6 +60,20 @@ export function AuthenticatedNavbar() {
     navigate(APP_ROUTES.profile)
   }
 
+  const handleNavigation = (target: string) => {
+    const [, hash = ''] = target.split('#')
+    navigate(target)
+
+    if (hash) {
+      window.requestAnimationFrame(() => {
+        document.getElementById(hash)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+      })
+      return
+    }
+
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
   const handleLogout = async () => {
     setIsLoggingOut(true)
 
@@ -87,22 +101,21 @@ export function AuthenticatedNavbar() {
           </div>
         </Link>
 
-        <nav aria-label="Authenticated navigation" className="flex items-center gap-3">
+        <nav aria-label="Authenticated navigation" className="flex flex-wrap items-center justify-end gap-2 md:gap-3">
           {navItems.map((item) => (
-            <NavLink
+            <button
               key={item.to}
-              className={({ isActive }) =>
-                cn(
-                  'rounded-full px-5 py-2 text-base font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-200',
-                  isActive
-                    ? 'bg-blue-600 text-white! shadow-[0_14px_28px_-18px_rgba(37,99,235,0.75)] hover:bg-blue-500 hover:text-white! focus-visible:text-white!'
-                    : 'text-slate-700 hover:bg-blue-100 hover:text-slate-950'
-                )
-              }
-              to={item.to}
+              className={cn(
+                'min-h-11 rounded-full px-4 py-2 text-sm font-medium transition-all duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-200 md:px-5 md:text-base',
+                isActiveNavigationItem(location.pathname, location.hash, item.to)
+                  ? 'bg-blue-600 text-white shadow-[0_14px_28px_-18px_rgba(37,99,235,0.75)] hover:bg-blue-500'
+                  : 'text-slate-700 hover:bg-blue-100 hover:text-slate-950'
+              )}
+              onClick={() => handleNavigation(item.to)}
+              type="button"
             >
               {item.label}
-            </NavLink>
+            </button>
           ))}
         </nav>
 
@@ -175,4 +188,14 @@ export function AuthenticatedNavbar() {
       </Dialog>
     </header>
   )
+}
+
+function isActiveNavigationItem(pathname: string, hash: string, target: string) {
+  const [targetPathname, targetHash = ''] = target.split('#')
+
+  if (targetHash) {
+    return pathname === targetPathname && hash === `#${targetHash}`
+  }
+
+  return pathname === targetPathname && hash !== '#applied-jobs'
 }

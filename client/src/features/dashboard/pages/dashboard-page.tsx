@@ -12,7 +12,6 @@ import {
   ShieldCheck,
   Sparkles,
   SquareTerminal,
-  Upload,
   WalletCards,
 } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
@@ -29,13 +28,11 @@ import {
   CardTitle,
 } from '@/components/ui/card'
 import { Dialog } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
 import { LoadingState } from '@/components/ui/loading-state'
-import { Textarea } from '@/components/ui/textarea'
 import { useAuth } from '@/features/auth/auth-context'
 import { apiClient, extractApiData, getApiErrorMessage } from '@/lib/axios'
 import { APP_ROUTES } from '@/lib/constants'
-import { formatDate, formatNumber } from '@/lib/utils'
+import { formatDate } from '@/lib/utils'
 
 interface JobPosting {
   id: string
@@ -113,13 +110,12 @@ export function DashboardPage() {
   const [applications, setApplications] = useState<JobApplication[]>([])
   const [selectedOpportunity, setSelectedOpportunity] = useState<DashboardOpportunity | null>(null)
   const [applyOpportunity, setApplyOpportunity] = useState<DashboardOpportunity | null>(null)
-  const [coverNote, setCoverNote] = useState('')
-  const [resumeFile, setResumeFile] = useState<File | null>(null)
   const [applyResult, setApplyResult] = useState<EvaluationResult | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [isSavingJobId, setIsSavingJobId] = useState<string | null>(null)
   const [isApplying, setIsApplying] = useState(false)
+  const [appliedJobsFilter, setAppliedJobsFilter] = useState<'all' | 'accepted' | 'rejected' | 'in-review'>('all')
 
   const userTechnicalSkills =
     ((user?.applicantProfile as { skills?: { technical?: Array<{ name: string }> } } | undefined)?.skills?.technical ?? []).map(
@@ -191,19 +187,6 @@ export function DashboardPage() {
     [applications, jobs, userTechnicalSkills],
   )
 
-  const stats = useMemo(
-    () => [
-      { label: 'Applied', tone: 'text-blue-600', value: formatNumber(applications.length) },
-      { label: 'Saved', tone: 'text-cyan-600', value: formatNumber(savedJobIds.length) },
-      {
-        label: 'Offers',
-        tone: 'text-emerald-600',
-        value: formatNumber(applications.filter((application) => application.status === 'Accepted').length),
-      },
-    ],
-    [applications, savedJobIds.length],
-  )
-
   const featuredApplications = useMemo(
     () =>
       [...applications]
@@ -211,6 +194,42 @@ export function DashboardPage() {
         .slice(0, 6),
     [applications],
   )
+
+  const appliedJobsFilters = useMemo(
+    () => [
+      { key: 'all' as const, label: 'All', count: featuredApplications.length },
+      {
+        key: 'accepted' as const,
+        label: 'Accepted',
+        count: featuredApplications.filter((application) => application.status === 'Accepted').length,
+      },
+      {
+        key: 'in-review' as const,
+        label: 'Under Review',
+        count: featuredApplications.filter((application) => application.status === 'Under Review').length,
+      },
+      {
+        key: 'rejected' as const,
+        label: 'Rejected',
+        count: featuredApplications.filter((application) => application.status === 'Rejected').length,
+      },
+    ],
+    [featuredApplications],
+  )
+
+  const visibleAppliedJobs = useMemo(() => {
+    if (appliedJobsFilter === 'all') {
+      return featuredApplications
+    }
+
+    if (appliedJobsFilter === 'in-review') {
+      return featuredApplications.filter((application) => application.status === 'Under Review')
+    }
+
+    return featuredApplications.filter(
+      (application) => application.status.toLowerCase() === appliedJobsFilter,
+    )
+  }, [appliedJobsFilter, featuredApplications])
 
   const handleToggleSave = async (jobId: string, isSaved: boolean) => {
     setIsSavingJobId(jobId)
@@ -240,28 +259,9 @@ export function DashboardPage() {
     setError(null)
 
     try {
-      let resumeUrl: string | undefined
-      let resumeSource: 'profile' | 'uploaded' = 'profile'
-
-      if (resumeFile) {
-        const form = new FormData()
-        form.append('resume', resumeFile)
-
-        const uploadResponse = await apiClient.post('/resume/upload', form, {
-          headers: {
-            'Content-Type': 'multipart/form-data',
-          },
-        })
-
-        resumeUrl = extractApiData<{ resumeUrl: string }>(uploadResponse.data)?.resumeUrl
-        resumeSource = 'uploaded'
-      }
-
       const applyResponse = await apiClient.post('/applications/apply-and-evaluate', {
-        coverNote: coverNote.trim() || undefined,
         jobPostingId: applyOpportunity.jobPostingId || applyOpportunity.id,
-        resumeSource,
-        resumeUrl,
+        resumeSource: 'profile',
       })
 
       const result = extractApiData<{ application: JobApplication; evaluation?: EvaluationResult['evaluation'] }>(
@@ -288,9 +288,6 @@ export function DashboardPage() {
           ...current.filter((item) => item.id !== applicationWithEvaluation.id),
         ])
       }
-
-      setCoverNote('')
-      setResumeFile(null)
     } catch (applyError) {
       setError(getApiErrorMessage(applyError))
     } finally {
@@ -306,47 +303,34 @@ export function DashboardPage() {
     <div className="min-h-screen bg-[linear-gradient(180deg,#f8fbff_0%,#eef4ff_45%,#f7faff_100%)]">
       <AuthenticatedNavbar />
 
-      <main className="relative overflow-x-hidden px-6 pb-8 pt-2 md:px-8 lg:px-10">
+      <main className="relative overflow-x-hidden px-4 pb-8 pt-4 md:px-6 lg:px-8">
         <div className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-[radial-gradient(circle_at_top,#dce8ff_0%,rgba(220,232,255,0.35)_42%,transparent_76%)]" />
         <div className="pointer-events-none absolute -left-48 top-40 h-80 w-80 rounded-full bg-blue-100/50 blur-3xl" />
         <div className="pointer-events-none absolute bottom-10 -right-40 h-72 w-72 rounded-full bg-cyan-100/50 blur-3xl" />
 
-        <div className="relative mx-auto flex w-full max-w-7xl flex-col gap-8">
-          <section className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_auto] xl:items-end">
-            <div className="space-y-4">
-              <Badge
-                className="rounded-full border border-blue-200 bg-white/80 px-4 py-1.5 text-[0.7rem] font-semibold uppercase tracking-[0.22em] text-blue-700"
-                variant="outline"
-              >
-                Profile activated
-              </Badge>
-              <div className="space-y-3">
-                <h1 className="max-w-3xl text-5xl font-black tracking-[-0.06em] text-slate-950 md:text-6xl">
-                  Welcome back. Your live matches now come from the backend.
-                </h1>
-                <p className="max-w-2xl text-lg leading-8 text-slate-600">
-                  Signed in as {user?.displayName || user?.email}. The dashboard keeps the original
-                  opportunity-first layout, but job cards, saved jobs, and application status are all
-                  loaded from `/jobs/matches`, `/jobs/saved`, and `/applications`.
-                </p>
-              </div>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-3">
-              {stats.map((stat) => (
-                <Card
-                  key={stat.label}
-                  className="min-w-0 rounded-[1.6rem] border-white/70 bg-white/90 shadow-[0_20px_50px_-38px_rgba(15,23,42,0.25)] backdrop-blur"
-                >
-                  <CardContent className="space-y-2 p-5">
-                    <p className="text-sm font-medium text-slate-500">{stat.label}</p>
-                    <p className={`text-4xl font-black tracking-[-0.05em] ${stat.tone}`}>
-                      {stat.value}
+        <div className="relative mx-auto flex w-full max-w-7xl flex-col gap-6">
+          <section>
+            <Card className="rounded-[1.9rem] border-white/70 bg-white/92 shadow-[0_24px_70px_-44px_rgba(37,99,235,0.24)] backdrop-blur">
+              <CardContent className="p-6 md:p-8">
+                <div className="flex flex-col gap-4">
+                  <Badge
+                    className="w-fit rounded-full border border-blue-200 bg-white/80 px-4 py-1.5 text-[0.7rem] font-semibold uppercase tracking-[0.22em] text-blue-700"
+                    variant="outline"
+                  >
+                    Dashboard
+                  </Badge>
+                  <div className="space-y-3">
+                    <h1 className="max-w-3xl text-4xl font-black tracking-[-0.06em] text-slate-950 md:text-5xl">
+                      Find your next role and manage every application in one place.
+                    </h1>
+                    <p className="max-w-2xl text-base leading-7 text-slate-600 md:text-lg">
+                      Signed in as {user?.displayName || user?.email}. Review your latest matches, apply to
+                      roles, and continue interviews from a single workflow.
                     </p>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
           </section>
 
           {error ? (
@@ -461,8 +445,7 @@ export function DashboardPage() {
                   <div className="space-y-2">
                     <h2 className="text-2xl font-bold tracking-[-0.04em] text-slate-950">No matches available yet</h2>
                     <p className="text-sm leading-7 text-slate-600">
-                      The dashboard renders the authenticated response from `/jobs/matches`. Complete or update your
-                      applicant profile to generate matched job cards.
+                      Complete or update your applicant profile to generate matched job cards.
                     </p>
                   </div>
                 </CardContent>
@@ -470,96 +453,101 @@ export function DashboardPage() {
             )}
           </section>
 
-          <section className="grid gap-6 xl:grid-cols-[minmax(0,1.7fr)_minmax(280px,0.8fr)]">
-            <Card className="overflow-hidden rounded-[2rem] border-transparent bg-linear-to-br from-blue-700 via-blue-600 to-blue-500 text-white shadow-[0_28px_80px_-36px_rgba(37,99,235,0.55)]">
-              <CardContent className="flex h-full flex-col justify-between gap-8 p-8 md:p-10">
-                <div className="space-y-4">
-                  <Badge className="w-fit rounded-full bg-white/16 px-4 py-1.5 text-[0.72rem] font-semibold uppercase tracking-[0.2em] text-white">
-                    Personalized prep
-                  </Badge>
-                  <div className="space-y-3">
-                    <h2 className="max-w-xl text-4xl font-black tracking-[-0.05em]">
-                      Move from role discovery into interview execution.
-                    </h2>
-                    <p className="max-w-2xl text-base leading-8 text-blue-50/90">
-                      Your live application state is ready. Open the interview workspace to run the
-                      intro, technical, and job-fit loops directly against the backend voice-chat and
-                      final hiring decision flow.
-                    </p>
-                  </div>
+          <section className="space-y-5" id="applied-jobs">
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+              <div className="space-y-2">
+                <Badge className="rounded-full bg-slate-950 px-4 py-1.5 text-[0.72rem] font-semibold uppercase tracking-[0.18em] text-white">
+                  Applied jobs
+                </Badge>
+                <div className="space-y-2">
+                  <h2 className="text-3xl font-black tracking-[-0.05em] text-slate-950">Track every submitted role</h2>
+                  <p className="max-w-2xl text-sm leading-7 text-slate-600">
+                    Review your current application status, open the interview flow, and revisit the latest AI feedback.
+                  </p>
                 </div>
+              </div>
 
-                <div className="flex flex-wrap items-center gap-3">
+              <nav aria-label="Applied job filters" className="flex flex-wrap gap-2">
+                {appliedJobsFilters.map((filter) => (
                   <Button
-                    className="h-12 rounded-2xl bg-white px-6 text-base font-semibold text-blue-700 hover:bg-blue-50"
-                    onClick={() => navigate(APP_ROUTES.mockInterview)}
+                    className="min-h-11 px-4"
+                    key={filter.key}
+                    onClick={() => setAppliedJobsFilter(filter.key)}
+                    size="default"
+                    variant={appliedJobsFilter === filter.key ? 'default' : 'outline'}
                   >
-                    Open Interview Workspace
-                    <ArrowRight data-icon="inline-end" />
+                    {filter.label}
+                    <Badge className="ml-2 min-w-8 justify-center" variant={appliedJobsFilter === filter.key ? 'secondary' : 'outline'}>
+                      {filter.count}
+                    </Badge>
                   </Button>
-                  <div className="flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-sm text-white/90">
-                    <Layers3 className="size-4" />
-                    {formatNumber(applications.length)} application records synced
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+                ))}
+              </nav>
+            </div>
 
-            <Card className="rounded-[2rem] border-white/70 bg-linear-to-br from-sky-400 via-blue-400 to-blue-500 text-white shadow-[0_28px_80px_-36px_rgba(14,116,244,0.45)]">
-              <CardHeader className="space-y-3 p-8 pb-4">
-                <CardTitle className="text-4xl font-black tracking-[-0.05em]">Recent Activity</CardTitle>
-                <CardDescription className="text-base leading-7 text-blue-50/90">
-                  Latest backend application records
+            <Card className="rounded-[1.9rem] border-white/70 bg-white/92 shadow-[0_24px_70px_-44px_rgba(37,99,235,0.24)] backdrop-blur">
+              <CardHeader className="p-7 pb-4">
+                <CardTitle className="text-2xl font-black tracking-[-0.04em] text-slate-950">Application history</CardTitle>
+                <CardDescription className="text-sm leading-7 text-slate-500">
+                  Your most recent applications and interview entry points.
                 </CardDescription>
               </CardHeader>
-              <CardContent className="space-y-4 p-8 pt-2">
-                {featuredApplications.length ? (
-                  featuredApplications.map((application) => (
-                    <div
+              <CardContent className="grid gap-4 p-7 pt-2">
+                {visibleAppliedJobs.length ? (
+                  visibleAppliedJobs.map((application) => (
+                    <Card
                       key={application.id}
-                      className="rounded-2xl border border-white/20 bg-white/10 px-4 py-3 backdrop-blur-sm"
+                      className="rounded-[1.5rem] border-slate-200 bg-slate-50/80 shadow-none"
                     >
-                      <div className="flex items-start justify-between gap-3">
-                        <div>
-                          <p className="text-sm font-semibold text-white">{application.job?.title || application.jobPostingId}</p>
-                          <p className="mt-1 text-xs text-blue-50/80">
-                            {application.job?.companyName || 'Backend application record'}
-                          </p>
+                      <CardContent className="flex flex-col gap-4 p-5">
+                        <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                          <div className="space-y-1">
+                            <p className="text-lg font-bold tracking-[-0.03em] text-slate-950">
+                              {application.job?.title || 'Applied role'}
+                            </p>
+                            <p className="text-sm text-slate-500">
+                              {application.job?.companyName || 'Company not available'}
+                            </p>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge variant="outline">{application.status}</Badge>
+                            <Badge className="bg-blue-50 text-blue-700 hover:bg-blue-50">
+                              AI {application.agentEvaluation?.overallScore ?? '--'}/100
+                            </Badge>
+                          </div>
                         </div>
-                        <div className="flex flex-col items-end gap-2">
-                          <Badge className="bg-white text-blue-700">{application.status}</Badge>
-                          <span className="text-xs font-semibold text-white/90">
-                            AI: {application.agentEvaluation?.overallScore ?? '--'}/100
-                          </span>
+
+                        <p className="text-sm leading-7 text-slate-600">
+                          {application.agentEvaluation?.fitSummary || 'Evaluation feedback is available after submission.'}
+                        </p>
+
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                          <p className="text-xs font-medium text-slate-500">Updated {formatDate(application.updatedAt)}</p>
+                          <div className="flex flex-wrap gap-2">
+                            <Button
+                              className="min-h-11 px-5 text-sm font-semibold"
+                              onClick={() =>
+                                navigate(
+                                  `${APP_ROUTES.mockInterview}?jobId=${encodeURIComponent(
+                                    application.jobPostingId,
+                                  )}&applicationId=${encodeURIComponent(application.id)}`,
+                                )
+                              }
+                              size="default"
+                            >
+                              Proceed to interview
+                              <ArrowRight data-icon="inline-end" />
+                            </Button>
+                          </div>
                         </div>
-                      </div>
-                      <p className="mt-3 text-xs leading-6 text-blue-50/80">
-                        {application.agentEvaluation?.fitSummary || 'AI feedback will appear here after evaluation.'}
-                      </p>
-                      <div className="mt-3">
-                        <Button
-                          className="h-10 rounded-xl bg-white text-sm font-semibold text-blue-700 hover:bg-blue-50"
-                          onClick={() =>
-                            navigate(
-                              `${APP_ROUTES.mockInterview}?jobId=${encodeURIComponent(
-                                application.jobPostingId,
-                              )}&applicationId=${encodeURIComponent(application.id)}`,
-                            )
-                          }
-                        >
-                          Proceed to interview
-                          <ArrowRight data-icon="inline-end" />
-                        </Button>
-                      </div>
-                      <p className="mt-3 text-xs text-blue-50/80">
-                        Updated {formatDate(application.updatedAt)}
-                      </p>
-                    </div>
+                      </CardContent>
+                    </Card>
                   ))
                 ) : (
-                  <div className="rounded-2xl border border-white/20 bg-white/10 px-4 py-4 text-sm text-blue-50/90">
-                    No applications yet. Apply to a role above to populate your backend timeline.
-                  </div>
+                  <Alert>
+                    <AlertTitle>No applications yet</AlertTitle>
+                    <AlertDescription>Apply to a role above to start building your application history.</AlertDescription>
+                  </Alert>
                 )}
               </CardContent>
             </Card>
@@ -591,7 +579,7 @@ export function DashboardPage() {
         className="max-h-[96vh] w-[min(96vw,880px)] overflow-hidden p-0 sm:p-6"
         description={
           applyOpportunity
-            ? `Submit to ${applyOpportunity.companyName} using the backend resume upload and application evaluation flow.`
+            ? `Submit your application to ${applyOpportunity.companyName}.`
             : undefined
         }
         footer={
@@ -611,14 +599,12 @@ export function DashboardPage() {
         <div className="space-y-6">
           <div className="grid gap-4 lg:grid-cols-[240px_1fr]">
             <div className="rounded-[1.7rem] border border-blue-100 bg-linear-to-br from-blue-600 to-blue-500 p-5 text-white shadow-[0_24px_44px_-30px_rgba(37,99,235,0.75)] lg:sticky lg:top-0">
-              <p className="text-xs font-bold uppercase tracking-[0.24em] text-blue-100">Resume Source</p>
+              <p className="text-xs font-bold uppercase tracking-[0.24em] text-blue-100">Application Source</p>
               <div className="mt-4 flex items-end gap-2">
-                <span className="text-2xl font-black tracking-[-0.08em] sm:text-4xl">
-                  {resumeFile ? 'PDF' : 'Profile'}
-                </span>
+                <span className="text-2xl font-black tracking-[-0.08em] sm:text-4xl">Profile</span>
               </div>
               <Badge className="mt-4 rounded-full bg-white/14 px-3 py-1.5 text-xs font-bold uppercase tracking-[0.18em] text-white">
-                {resumeFile ? 'Uploaded resume' : 'Saved profile'}
+                Applicant profile
               </Badge>
             </div>
 
@@ -629,51 +615,24 @@ export function DashboardPage() {
                 </div>
                 <div className="space-y-2">
                   <h3 className="text-lg font-bold tracking-[-0.03em] text-slate-950">
-                    The backend will evaluate this application live.
+                    This application uses your current profile.
                   </h3>
                   <p className="text-sm leading-7 text-slate-600">
-                    Leave the resume field empty to use your saved profile. Attach a PDF to upload
-                    first, then the client will call `/resume/upload` followed by
-                    `/applications/apply-and-evaluate`.
+                    Make sure your profile details are up to date before submitting.
                   </p>
                 </div>
               </div>
             </div>
           </div>
 
-          <section className="space-y-3">
-            <SectionHeading icon={Sparkles} title="Cover Note" />
-            <Textarea
-              className="min-h-40 rounded-[1.4rem] border-slate-200 bg-white p-5"
-              placeholder="Add a short note for this role."
-              value={coverNote}
-              onChange={(event) => setCoverNote(event.target.value)}
-            />
-          </section>
-
-          <section className="space-y-3">
-            <SectionHeading icon={Upload} title="Optional PDF Resume" />
-            <Input
-              accept=".pdf,application/pdf"
-              className="h-14 rounded-[1.2rem]"
-              onChange={(event) => setResumeFile(event.target.files?.[0] ?? null)}
-              type="file"
-            />
-            {resumeFile ? (
-              <div className="rounded-[1.4rem] border border-slate-200 bg-white p-4 text-sm text-slate-600">
-                Selected file: {resumeFile.name}
-              </div>
-            ) : null}
-          </section>
-
           {isApplying ? (
-            <LoadingState className="justify-start" label="Uploading and evaluating application" />
+            <LoadingState className="justify-start" label="Submitting application" />
           ) : null}
         </div>
       </Dialog>
 
       <Dialog
-        description="This result came back from `/applications/apply-and-evaluate`."
+        description="Your application was submitted successfully."
         footer={<Button onClick={() => setApplyResult(null)}>Close</Button>}
         onClose={() => setApplyResult(null)}
         open={applyResult !== null}
