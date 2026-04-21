@@ -6,6 +6,7 @@ export const MOBILE_BREAKPOINT = 768
 export const APP_ROUTES = {
   dashboard: '/dashboard',
   login: '/login',
+  onboarding: '/onboarding',
 } as const
 
 export const PRIMARY_NAVIGATION: NavigationItem[] = [
