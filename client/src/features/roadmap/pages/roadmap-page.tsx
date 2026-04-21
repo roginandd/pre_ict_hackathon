@@ -7,7 +7,7 @@ import {
   UserRound,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 
 import { AuthenticatedNavbar } from '@/components/shared/authenticated-navbar'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -15,7 +15,9 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { LoadingState } from '@/components/ui/loading-state'
+import { useAuth } from '@/features/auth/auth-context'
 import { apiClient, extractApiData, getApiErrorMessage } from '@/lib/axios'
+import { APP_ROUTES } from '@/lib/constants'
 import { cn } from '@/lib/utils'
 
 type RoadmapItemState = 'done' | 'active' | 'locked'
@@ -74,23 +76,88 @@ interface LearningRecommendation {
   type: string
 }
 
+interface JobPostingSummary {
+  id: string
+  companyName: string
+  title: string
+  roleLevel: string
+  industry: string
+}
+
+interface ApplicationRecord {
+  id: string
+  jobPostingId: string
+  status: string
+}
+
 export function RoadmapPage() {
-  const [searchParams] = useSearchParams()
-  const jobId = searchParams.get('jobId')
+  const { isAuthenticated, isReady } = useAuth()
+  const navigate = useNavigate()
+  const [jobs, setJobs] = useState<JobPostingSummary[]>([])
+  const [applications, setApplications] = useState<ApplicationRecord[]>([])
+  const [selectedJobId, setSelectedJobId] = useState('')
   const [assessment, setAssessment] = useState<AssessmentResponse | null>(null)
   const [resources, setResources] = useState<LearningRecommendation[]>([])
   const [error, setError] = useState<string | null>(null)
   const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
-    if (!jobId) {
-      setError('A jobId query parameter is required to build the roadmap.')
-      setIsLoading(false)
+    if (!isReady) {
       return
     }
 
-    void loadRoadmap(jobId)
-  }, [jobId])
+    if (!isAuthenticated) {
+      navigate(APP_ROUTES.login, { replace: true })
+      return
+    }
+
+    void loadRoadmapOptions()
+  }, [isAuthenticated, isReady, navigate])
+
+  useEffect(() => {
+    if (selectedJobId) {
+      void loadRoadmap(selectedJobId)
+    } else if (applications.length) {
+      setAssessment(null)
+      setResources([])
+      setIsLoading(false)
+    }
+  }, [selectedJobId])
+
+  const loadRoadmapOptions = async () => {
+    setIsLoading(true)
+    setError(null)
+
+    try {
+      const [jobsResponse, applicationsResponse] = await Promise.all([
+        apiClient.get('/voice-chat/job-postings'),
+        apiClient.get('/applications'),
+      ])
+
+      const loadedJobs = extractApiData<JobPostingSummary[]>(jobsResponse.data) ?? []
+      const loadedApplications =
+        extractApiData<{ applications: ApplicationRecord[] }>(applicationsResponse.data)?.applications ?? []
+      const appliedJobIds = new Set(loadedApplications.map((application) => application.jobPostingId))
+      const appliedJobs = loadedJobs.filter((job) => appliedJobIds.has(job.id))
+
+      setJobs(appliedJobs)
+      setApplications(loadedApplications)
+      setSelectedJobId((current) => current || appliedJobs[0]?.id || '')
+
+      if (!appliedJobs.length) {
+        setAssessment(null)
+        setResources([])
+      }
+    } catch (loadError) {
+      setError(getApiErrorMessage(loadError))
+      setJobs([])
+      setApplications([])
+      setAssessment(null)
+      setResources([])
+    } finally {
+      setIsLoading(false)
+    }
+  }
 
   const loadRoadmap = async (targetJobId: string) => {
     setIsLoading(true)
@@ -138,6 +205,8 @@ export function RoadmapPage() {
     return <LoadingState className="page-loader" label="Building roadmap" />
   }
 
+  const selectedJob = jobs.find((job) => job.id === selectedJobId) ?? null
+
   return (
     <div className="min-h-screen bg-[linear-gradient(180deg,#f8fbff_0%,#eef3ff_40%,#f7faff_100%)]">
       <AuthenticatedNavbar />
@@ -150,6 +219,40 @@ export function RoadmapPage() {
               <AlertDescription>{error}</AlertDescription>
             </Alert>
           ) : null}
+
+          <section className="py-6">
+            <Card className="rounded-[2rem] border-white/70 bg-white/92 shadow-[0_26px_70px_-42px_rgba(37,99,235,0.22)]">
+              <CardHeader>
+                <CardTitle>Select an applied job</CardTitle>
+                <CardDescription>
+                  The roadmap is generated from the job you already applied to.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {jobs.length ? (
+                  <select
+                    className="h-12 w-full rounded-2xl border border-slate-200 bg-white px-4 text-sm text-slate-900"
+                    value={selectedJobId}
+                    onChange={(event) => setSelectedJobId(event.target.value)}
+                  >
+                    {jobs.map((job) => {
+                      const matchingApplication = applications.find((application) => application.jobPostingId === job.id)
+                      return (
+                        <option key={job.id} value={job.id}>
+                          {job.title} • {job.companyName}
+                          {matchingApplication ? ` • ${matchingApplication.status}` : ''}
+                        </option>
+                      )
+                    })}
+                  </select>
+                ) : (
+                  <p className="text-sm text-slate-500">
+                    No applied jobs found yet. Apply to a job first, then return here to view a roadmap.
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+          </section>
 
           {assessment ? (
             <section className="flex-1 py-6">
@@ -172,7 +275,9 @@ export function RoadmapPage() {
                         <h1 className="text-3xl font-black tracking-[-0.05em] text-slate-950 md:text-4xl">
                           {assessment.roadmap.targetRole}
                         </h1>
-                        <p className="text-base text-slate-500 md:text-lg">Job-based roadmap for `{assessment.jobId}`</p>
+                        <p className="text-base text-slate-500 md:text-lg">
+                          {selectedJob ? `${selectedJob.title} • ${selectedJob.companyName}` : `Job-based roadmap for ${assessment.jobId}`}
+                        </p>
                         <p className="text-sm text-slate-500">{assessment.roadmap.currentRole}</p>
                       </div>
                     </div>

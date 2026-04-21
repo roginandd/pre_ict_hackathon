@@ -74,6 +74,14 @@ interface JobApplication {
     fitSummary: string
     strengths: string[]
     weaknesses: string[]
+    suggestions?: string[]
+    focusAreas?: string[]
+    recommendedJobs?: Array<{
+      jobId: string
+      title: string
+      company: string
+      reason: string
+    }>
   }
 }
 
@@ -351,7 +359,8 @@ export function DashboardPage() {
           <section className="grid gap-6 lg:grid-cols-2">
             {opportunities.length ? opportunities.map((opportunity) => {
               const isSaved = savedJobIds.includes(opportunity.id)
-              const hasApplied = applications.some((application) => application.jobPostingId === opportunity.id)
+              const matchingApplication = applications.find((application) => application.jobPostingId === opportunity.id)
+              const hasApplied = Boolean(matchingApplication)
 
               return (
                 <Card
@@ -411,13 +420,27 @@ export function DashboardPage() {
                         >
                           View Details
                         </Button>
-                        <Button
-                          className="h-12 flex-1 rounded-2xl text-base font-semibold shadow-[0_14px_24px_-16px_rgba(37,99,235,0.8)]"
-                          disabled={hasApplied}
-                          onClick={() => setApplyOpportunity(opportunity)}
-                        >
-                          {hasApplied ? 'Already Applied' : 'Apply Job'}
-                        </Button>
+                        {hasApplied && matchingApplication ? (
+                          <Button
+                            className="h-12 flex-1 rounded-2xl text-base font-semibold shadow-[0_14px_24px_-16px_rgba(37,99,235,0.8)]"
+                            onClick={() =>
+                              navigate(
+                                `${APP_ROUTES.mockInterview}?jobId=${encodeURIComponent(
+                                  matchingApplication.jobPostingId,
+                                )}&applicationId=${encodeURIComponent(matchingApplication.id)}`,
+                              )
+                            }
+                          >
+                            Proceed to interview
+                          </Button>
+                        ) : (
+                          <Button
+                            className="h-12 flex-1 rounded-2xl text-base font-semibold shadow-[0_14px_24px_-16px_rgba(37,99,235,0.8)]"
+                            onClick={() => setApplyOpportunity(opportunity)}
+                          >
+                            Apply Job
+                          </Button>
+                        )}
                         <Button
                           className="h-12 rounded-2xl border border-blue-200 bg-white px-5 text-base font-semibold text-blue-700 hover:bg-blue-50"
                           disabled={isSavingJobId === opportunity.id}
@@ -513,6 +536,21 @@ export function DashboardPage() {
                       <p className="mt-3 text-xs leading-6 text-blue-50/80">
                         {application.agentEvaluation?.fitSummary || 'AI feedback will appear here after evaluation.'}
                       </p>
+                      <div className="mt-3">
+                        <Button
+                          className="h-10 rounded-xl bg-white text-sm font-semibold text-blue-700 hover:bg-blue-50"
+                          onClick={() =>
+                            navigate(
+                              `${APP_ROUTES.mockInterview}?jobId=${encodeURIComponent(
+                                application.jobPostingId,
+                              )}&applicationId=${encodeURIComponent(application.id)}`,
+                            )
+                          }
+                        >
+                          Proceed to interview
+                          <ArrowRight data-icon="inline-end" />
+                        </Button>
+                      </div>
                       <p className="mt-3 text-xs text-blue-50/80">
                         Updated {formatDate(application.updatedAt)}
                       </p>
@@ -740,6 +778,27 @@ function ResumeScreeningResult({
         </section>
       ) : null}
 
+      {evaluation?.suggestions?.length ? (
+        <section className="space-y-3">
+          <SectionHeading icon={ArrowRight} title="Suggestions" />
+          <DetailList items={evaluation.suggestions} />
+        </section>
+      ) : null}
+
+      {evaluation?.focusAreas?.length ? (
+        <section className="space-y-3">
+          <SectionHeading icon={Layers3} title="Focus Areas" />
+          <DetailList items={evaluation.focusAreas} />
+        </section>
+      ) : null}
+
+      {evaluation?.recommendedJobs?.length ? (
+        <section className="space-y-3">
+          <SectionHeading icon={BriefcaseBusiness} title="Recommended Jobs" />
+          <RecommendedJobsList items={evaluation.recommendedJobs} />
+        </section>
+      ) : null}
+
       <div className="rounded-[1.4rem] border border-slate-200 bg-white p-5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1">
@@ -748,7 +807,7 @@ function ResumeScreeningResult({
               Open the roadmap page to generate a job-based roadmap for this application.
             </p>
           </div>
-          <Button onClick={() => navigate(`${APP_ROUTES.roadmap}?jobId=${encodeURIComponent(application.jobPostingId)}`)}>
+          <Button onClick={() => navigate(APP_ROUTES.roadmap)}>
             Open roadmap
             <ArrowRight data-icon="inline-end" />
           </Button>
@@ -861,6 +920,28 @@ function DetailList({ items }: { items: string[] }) {
           </li>
         ))}
       </ul>
+    </div>
+  )
+}
+
+function RecommendedJobsList({
+  items,
+}: {
+  items: NonNullable<NonNullable<JobApplication['agentEvaluation']>['recommendedJobs']>
+}) {
+  return (
+    <div className="space-y-3">
+      {items.map((item) => (
+        <div className="rounded-[1.4rem] border border-slate-200 bg-white p-5" key={item.jobId}>
+          <div className="flex items-start gap-3">
+            <div>
+              <p className="text-base font-bold text-slate-950">{item.title}</p>
+              <p className="text-sm text-slate-500">{item.company}</p>
+            </div>
+          </div>
+          <p className="mt-3 text-sm leading-7 text-slate-600">{item.reason}</p>
+        </div>
+      ))}
     </div>
   )
 }

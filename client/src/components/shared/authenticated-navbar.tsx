@@ -11,6 +11,7 @@ import { useAuth } from '@/features/auth/auth-context'
 const navItems = [
   { label: 'Jobs', to: APP_ROUTES.dashboard },
   { label: 'Roadmap', to: APP_ROUTES.roadmap },
+  { label: 'Profile', to: APP_ROUTES.profile },
 ] as const
 
 export function AuthenticatedNavbar() {
@@ -56,7 +57,7 @@ export function AuthenticatedNavbar() {
 
   const handleViewProfile = () => {
     setIsMenuOpen(false)
-    navigate(APP_ROUTES.onboard)
+    navigate(APP_ROUTES.profile)
   }
 
   const handleLogout = async () => {
