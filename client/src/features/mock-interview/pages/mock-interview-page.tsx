@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import Editor from '@monaco-editor/react'
-import { isAxiosError } from 'axios'
 import {
   Bot,
   Camera,
@@ -25,21 +24,10 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { APP_ROUTES } from '@/lib/constants'
-import { apiClient } from '@/lib/axios'
 import { cn } from '@/lib/utils'
 
 type InterviewPhase = 'introduction' | 'technical'
-
-interface CodeExecutionResult {
-  error: string
-  exit_code?: number | null
-  memory?: string
-  output: string
-  signal?: number | null
-  status: 'success' | 'error'
-  time?: string
-  total?: string
-}
+type TechnicalLanguage = 'javascript' | 'typescript'
 
 const introPrompts = [
   "Hello! It's great to meet you. Thank you for joining this introductory session. To start, could you tell me a little bit about yourself and your background?",
@@ -50,7 +38,17 @@ const introPrompts = [
 const technicalPrompt =
   'Let’s move into the technical phase. Please solve Two Sum, explain your approach out loud, and tell me the time and space complexity before you hit Run Code.'
 
-const starterCode = `/**
+const technicalLanguages: Array<{
+  compiler: string
+  id: TechnicalLanguage
+  label: string
+}> = [
+  { compiler: 'typescript-deno', id: 'javascript', label: 'JavaScript' },
+  { compiler: 'typescript-deno', id: 'typescript', label: 'TypeScript' },
+]
+
+const starterCodeByLanguage: Record<TechnicalLanguage, string> = {
+  javascript: `/**
  * @param {number[]} nums
  * @param {number} target
  * @return {number[]}
@@ -69,7 +67,27 @@ var twoSum = function(nums, target) {
   }
 
   return []
-};`
+};`,
+  typescript: `function twoSum(nums: number[], target: number): number[] {
+  const map = new Map<number, number>()
+
+  for (let index = 0; index < nums.length; index += 1) {
+    const complement = target - nums[index]
+
+    if (map.has(complement)) {
+      return [map.get(complement)!, index]
+    }
+
+    map.set(nums[index], index)
+  }
+
+  return []
+}`,
+}
+
+function getInterviewAnalysisRoute(role: string) {
+  return `${APP_ROUTES.interviewAnalysis}?role=${encodeURIComponent(role)}`
+}
 
 export function MockInterviewPage() {
   const navigate = useNavigate()
@@ -87,9 +105,13 @@ export function MockInterviewPage() {
   const [isSharing, setIsSharing] = useState(false)
   const [isVideoOff, setIsVideoOff] = useState(false)
   const [secondsElapsed, setSecondsElapsed] = useState(765)
-  const [code, setCode] = useState(starterCode)
-  const [consoleResult, setConsoleResult] = useState<CodeExecutionResult | null>(null)
-  const [isRunningCode, setIsRunningCode] = useState(false)
+  const [selectedLanguage, setSelectedLanguage] = useState<TechnicalLanguage>('javascript')
+  const [code, setCode] = useState(starterCodeByLanguage.javascript)
+
+  const selectedLanguageConfig = useMemo(
+    () => technicalLanguages.find((language) => language.id === selectedLanguage) ?? technicalLanguages[0],
+    [selectedLanguage]
+  )
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -204,36 +226,17 @@ export function MockInterviewPage() {
           },
         ]
 
-  const handleRunCode = async () => {
-    setIsRunningCode(true)
-    setConsoleResult(null)
+  const handleSubmitCode = () => {
+    navigate(getInterviewAnalysisRoute(role))
+  }
 
-    try {
-      const response = await apiClient.post<CodeExecutionResult>(
-        '/code/run-sync',
-        {
-          code,
-          compiler: 'typescript-deno',
-          input: '',
-        },
-        { timeout: 45_000 }
-      )
+  const handleExitInterview = () => {
+    navigate(phase === 'technical' ? getInterviewAnalysisRoute(role) : APP_ROUTES.dashboard)
+  }
 
-      setConsoleResult(response.data)
-    } catch (error: unknown) {
-      const fallbackMessage = 'Failed to run code. Please try again.'
-      const upstreamMessage = isAxiosError<{ error?: { message?: string } }>(error)
-        ? (error.response?.data?.error?.message ?? error.message)
-        : fallbackMessage
-
-      setConsoleResult({
-        error: upstreamMessage || fallbackMessage,
-        output: '',
-        status: 'error',
-      })
-    } finally {
-      setIsRunningCode(false)
-    }
+  const handleLanguageChange = (language: TechnicalLanguage) => {
+    setSelectedLanguage(language)
+    setCode(starterCodeByLanguage[language])
   }
 
   return (
@@ -272,11 +275,11 @@ export function MockInterviewPage() {
             </Button>
             <Button
               className="rounded-2xl border-red-500/20 bg-red-500/10 px-5 text-red-300 hover:bg-red-500/20"
-              onClick={() => navigate(APP_ROUTES.dashboard)}
+              onClick={handleExitInterview}
               variant="outline"
             >
               <PhoneOff data-icon="inline-start" />
-              Exit Interview
+              {phase === 'technical' ? 'Finish Interview' : 'Exit Interview'}
             </Button>
           </div>
         </div>
@@ -373,7 +376,7 @@ export function MockInterviewPage() {
               </Button>
               <Button
                 className="h-14 rounded-2xl bg-red-600 text-lg font-bold text-white hover:bg-red-500"
-                onClick={() => navigate(APP_ROUTES.dashboard)}
+                onClick={handleExitInterview}
               >
                 <PhoneOff data-icon="inline-start" />
                 End Interview
@@ -513,17 +516,28 @@ export function MockInterviewPage() {
 
           <div className="flex min-w-0 flex-1 flex-col bg-[#0d1117]">
             <div className="flex items-center justify-between border-b border-slate-800 bg-[#161b22] px-4 py-2">
-              <div className="flex items-center gap-2 rounded-md border border-slate-700 bg-[#0d1117] px-2 py-1 text-xs text-slate-300">
+              <label className="relative flex items-center gap-2 rounded-md border border-slate-700 bg-[#0d1117] px-2 py-1 text-xs text-slate-300">
                 <Code2 className="size-4 text-yellow-500" />
-                <span>JavaScript</span>
-              </div>
+                <select
+                  aria-label="Select programming language"
+                  className="min-w-32 appearance-none bg-transparent pr-6 text-xs font-medium text-slate-200 outline-none"
+                  onChange={(event) => handleLanguageChange(event.target.value as TechnicalLanguage)}
+                  value={selectedLanguage}
+                >
+                  {technicalLanguages.map((language) => (
+                    <option className="bg-slate-900 text-slate-100" key={language.id} value={language.id}>
+                      {language.label}
+                    </option>
+                  ))}
+                </select>
+                <span className="pointer-events-none absolute right-2 text-[10px] text-slate-500">▼</span>
+              </label>
 
               <div className="flex items-center gap-3">
                 <Button
                   className="rounded-md border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700"
                   onClick={() => {
-                    setCode(starterCode)
-                    setConsoleResult(null)
+                    setCode(starterCodeByLanguage[selectedLanguage])
                   }}
                   variant="outline"
                 >
@@ -532,11 +546,10 @@ export function MockInterviewPage() {
                 </Button>
                 <Button
                   className="rounded-md bg-blue-600 text-white hover:bg-blue-500"
-                  disabled={isRunningCode}
-                  onClick={handleRunCode}
+                  onClick={handleSubmitCode}
                 >
                   <Play data-icon="inline-start" />
-                  {isRunningCode ? 'Running...' : 'Run Code'}
+                  Submit Code
                 </Button>
               </div>
             </div>
@@ -544,6 +557,7 @@ export function MockInterviewPage() {
             <div className="min-h-0 flex-1 overflow-hidden">
               <Editor
                 defaultLanguage="javascript"
+                language={selectedLanguage}
                 onChange={(value) => setCode(value ?? '')}
                 options={{
                   automaticLayout: true,
@@ -558,53 +572,27 @@ export function MockInterviewPage() {
             </div>
 
             <div className="flex h-[32%] min-h-[220px] flex-col border-t border-slate-800 bg-[#0d1117]">
-              <div className="flex items-center gap-6 border-b border-slate-800 bg-[#161b22] px-4 py-2">
-                <button className="border-b-2 border-blue-500 pb-2 text-xs font-medium text-white">
-                  Console
-                </button>
-                <button className="pb-2 text-xs font-medium text-slate-500">Test Cases</button>
+              <div className="border-b border-slate-800 bg-[#161b22] px-4 py-2">
+                <p className="text-xs font-medium uppercase tracking-[0.16em] text-slate-400">
+                  Submission Summary
+                </p>
               </div>
 
-              <div className="flex-1 overflow-y-auto p-4 font-mono text-xs">
-                {isRunningCode ? (
-                  <div className="text-slate-400">&gt; Running code through OnlineCompiler...</div>
-                ) : consoleResult ? (
-                  <div className="flex flex-col gap-3 text-slate-300">
-                    <div className="flex items-start gap-2">
-                      <Badge
-                        className={cn(
-                          'rounded-full px-2 py-1 text-[0.65rem] font-bold',
-                          consoleResult.status === 'success'
-                            ? 'bg-emerald-500/10 text-emerald-400'
-                            : 'bg-red-500/10 text-red-400'
-                        )}
-                      >
-                        {consoleResult.status === 'success' ? 'Accepted' : 'Execution Error'}
-                      </Badge>
-                      <span className="pt-1 text-slate-400">
-                        Runtime: {consoleResult.time ?? '-'}s | Total: {consoleResult.total ?? '-'}s
-                        {' | '}Memory: {consoleResult.memory ?? '-'} KB
-                      </span>
-                    </div>
-                    <div className="rounded-lg border border-slate-800 bg-[#161b22] p-3">
-                      <ConsoleRow label="Compiler" value="typescript-deno" />
-                      <ConsoleRow
-                        label="Output"
-                        value={consoleResult.output || '(no stdout output returned)'}
-                      />
-                      <ConsoleRow
-                        label="Error"
-                        value={consoleResult.error || '(no stderr output returned)'}
-                      />
-                      <ConsoleRow
-                        label="Exit Code"
-                        value={String(consoleResult.exit_code ?? 0)}
-                      />
-                    </div>
-                  </div>
-                ) : (
-                  <div className="text-slate-400">&gt; Run your solution to see output.</div>
-                )}
+              <div className="flex flex-1 flex-col justify-between gap-4 p-4">
+                <div className="rounded-xl border border-slate-800 bg-[#161b22] p-4">
+                  <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">
+                    Ready to submit
+                  </p>
+                  <p className="mt-3 text-sm leading-7 text-slate-300">
+                    Submit your final solution when you are ready to end the coding portion. You
+                    will be redirected to the interview analysis page immediately after submission.
+                  </p>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <InfoTile label="Language" value={selectedLanguageConfig.label} />
+                  <InfoTile label="Compiler" value={selectedLanguageConfig.compiler} />
+                </div>
               </div>
             </div>
           </div>
@@ -722,11 +710,11 @@ function ExampleCard({
   )
 }
 
-function ConsoleRow({ label, value }: { label: string; value: string }) {
+function InfoTile({ label, value }: { label: string; value: string }) {
   return (
-    <div className="mb-3 last:mb-0">
-      <p className="mb-1 text-slate-500">{label}</p>
-      <p className="text-slate-300">{value}</p>
+    <div className="rounded-xl border border-slate-800 bg-[#161b22] p-4">
+      <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">{label}</p>
+      <p className="mt-2 text-sm text-slate-300">{value}</p>
     </div>
   )
 }

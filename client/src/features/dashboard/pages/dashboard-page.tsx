@@ -226,7 +226,18 @@ export function DashboardPage() {
             <Button onClick={() => setSelectedOpportunity(null)} variant="outline">
               Close
             </Button>
-            <Button>Start Mock Interview</Button>
+            <Button
+              onClick={() => {
+                if (!selectedOpportunity) {
+                  return
+                }
+
+                setScreeningOpportunity(selectedOpportunity)
+                setSelectedOpportunity(null)
+              }}
+            >
+              Apply Job
+            </Button>
           </div>
         }
         onClose={() => setSelectedOpportunity(null)}
