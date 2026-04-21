@@ -9,6 +9,5 @@ export const APP_ROUTES = {
 } as const
 
 export const PRIMARY_NAVIGATION: NavigationItem[] = [
-  { href: APP_ROUTES.dashboard, label: 'Dashboard' },
   { href: APP_ROUTES.login, label: 'Login' },
 ]
