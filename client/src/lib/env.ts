@@ -10,4 +10,9 @@ export const env = {
     appId: import.meta.env.VITE_FIREBASE_APP_ID?.trim() ?? '',
     measurementId: import.meta.env.VITE_FIREBASE_MEASUREMENT_ID?.trim() ?? '',
   },
+  onlineCompiler: {
+    baseUrl:
+      import.meta.env.VITE_ONLINECOMPILER_BASE_URL?.trim() || 'https://api.onlinecompiler.io',
+    webSocketKey: import.meta.env.VITE_ONLINECOMPILER_WS_KEY?.trim() ?? '',
+  },
 }
