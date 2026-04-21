@@ -5,6 +5,7 @@ export const MOBILE_BREAKPOINT = 768
 
 export const APP_ROUTES = {
   dashboard: '/dashboard',
+  interviewAnalysis: '/interview-analysis',
   login: '/login',
   mockInterview: '/mock-interview',
   onboard: '/onboard',
